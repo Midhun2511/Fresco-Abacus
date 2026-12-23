@@ -70,6 +70,7 @@ export class PlayState {
         {
           linkedTracks: this.level.linkedTracks,
           restrictedPeg: this.level.restrictedPeg,
+          dryingZones: this.level.id >= 4,
         }
       );
 
@@ -156,7 +157,8 @@ export class PlayState {
     const tideInterval = this.level.tideInterval || 12;
     const tideRising = Math.floor(this.elapsed / tideInterval) % 2 === 0;
     const tideStrength = this.level.tideStrength || 0;
-    const tideForce = tideStrength * (tideRising ? 1 : -1);
+    const waveMod = 0.75 + 0.35 * Math.sin(this.elapsed * 0.9);
+    const tideForce = tideStrength * waveMod * (tideRising ? 1 : -1);
     this.abacus.update(dt, { tideForce });
     this.evaluation = this.calcEngine.evaluate(this.abacus, this.currentPuzzle.target);
     this.leonardo.update(dt);

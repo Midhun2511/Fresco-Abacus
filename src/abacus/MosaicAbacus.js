@@ -13,6 +13,7 @@ export class MosaicAbacus {
     this.bounds = bounds;
     this.linkedTracks = Boolean(options.linkedTracks);
     this.restrictedPeg = Boolean(options.restrictedPeg);
+    this.dryingZones = Boolean(options.dryingZones);
     this.tileW = 54;
     this.tileH = 44;
     this.tileGap = 4;
@@ -199,7 +200,10 @@ export class MosaicAbacus {
 
         if (Math.abs(tile.vx) > 4) {
           this.moveTileWithCollisions(track, tile, tile.x + tile.vx * dt);
-          tile.vx *= Math.pow(0.08, dt);
+          const inDryingZone =
+            this.dryingZones && tile.x + this.tileW / 2 > track.left + 140 && tile.x < track.dividerX;
+          const decay = inDryingZone ? 0.015 : 0.08;
+          tile.vx *= Math.pow(decay, dt);
           const center = tile.x + this.tileW / 2;
           tile.active = center >= track.dividerX;
           this.repositionTrack(track);
@@ -242,6 +246,13 @@ export class MosaicAbacus {
       ctx.fillStyle = '#cbb796';
       drawRoundedRect(ctx, track.left, track.cy - 6, track.right - track.left, 12, 6);
       ctx.fill();
+
+      // Drying plaster zone
+      if (this.dryingZones) {
+        ctx.fillStyle = 'rgba(212, 154, 58, 0.25)';
+        drawRoundedRect(ctx, track.left + 140, track.cy - 22, track.dividerX - (track.left + 140), 44, 6);
+        ctx.fill();
+      }
 
       // Reckoning divider
       ctx.strokeStyle = PALETTE.terracotta;
