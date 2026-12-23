@@ -34,8 +34,12 @@ export const LEVELS = [
   {
     id: 3,
     title: 'Addition on the Plaster',
-    subtitle: 'Sums',
+    subtitle: 'Linked Tracks & Sums',
     columns: 3,
+    duration: 120,
+    tideStrength: 24,
+    plasterDryRate: 1.25,
+    linkedTracks: true,
     puzzles: [
       { prompt: '24 + 15', target: 39 },
       { prompt: '130 + 48', target: 178 },
@@ -46,8 +50,13 @@ export const LEVELS = [
   {
     id: 4,
     title: 'Subtraction & Borrowing',
-    subtitle: 'Differences',
+    subtitle: 'Restricted Pegs & Differences',
     columns: 3,
+    duration: 115,
+    tideStrength: 28,
+    plasterDryRate: 1.35,
+    linkedTracks: true,
+    restrictedPeg: true,
     puzzles: [
       { prompt: '85 - 27', target: 58 },
       { prompt: '400 - 125', target: 275 },
@@ -58,8 +67,13 @@ export const LEVELS = [
   {
     id: 5,
     title: 'Master of the Fresco',
-    subtitle: 'Thousands & Mixed',
+    subtitle: 'Thousands & Grand Challenge',
     columns: 4,
+    duration: 125,
+    tideStrength: 32,
+    plasterDryRate: 1.45,
+    linkedTracks: true,
+    restrictedPeg: true,
     puzzles: [
       { prompt: '1,250 + 340', target: 1590 },
       { prompt: '2,026 - 418', target: 1608 },

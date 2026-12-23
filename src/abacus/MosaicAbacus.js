@@ -8,9 +8,11 @@ const ROW_LABELS = ['Ones', 'Tens', 'Hundreds', 'Thousands'];
  * and smooth repositioning animations.
  */
 export class MosaicAbacus {
-  constructor(rows = 3, bounds = { x: 240, y: 185, w: 800, h: 375 }) {
+  constructor(rows = 3, bounds = { x: 240, y: 185, w: 800, h: 375 }, options = {}) {
     this.rows = rows;
     this.bounds = bounds;
+    this.linkedTracks = Boolean(options.linkedTracks);
+    this.restrictedPeg = Boolean(options.restrictedPeg);
     this.tileW = 54;
     this.tileH = 44;
     this.tileGap = 4;
@@ -119,8 +121,19 @@ export class MosaicAbacus {
 
     // Determine active state based on divider crossing
     const center = tile.x + this.tileW / 2;
+    const wasActive = tile.active;
     tile.active = center >= track.dividerX;
     this.repositionTrack(track);
+
+    // Interconnected tracks: crossing the divider nudges an adjacent track
+    if (this.linkedTracks && tile.active !== wasActive) {
+      const neighborRow = tile.row > 0 ? tile.row - 1 : tile.row + 1;
+      const neighborTrack = this.tracks[neighborRow];
+      if (neighborTrack && neighborTrack.tiles.length > 0) {
+        const nudge = tile.active ? 22 : -22;
+        neighborTrack.tiles[0].vx += nudge;
+      }
+    }
     return true;
   }
 
@@ -239,6 +252,18 @@ export class MosaicAbacus {
       ctx.lineTo(track.dividerX, track.cy + 26);
       ctx.stroke();
       ctx.setLineDash([]);
+
+      // Restricted brass peg on middle track
+      if (this.restrictedPeg && track.row === Math.floor(this.rows / 2)) {
+        const pegX = track.left + 120;
+        ctx.fillStyle = PALETTE.gold;
+        ctx.beginPath();
+        ctx.arc(pegX, track.cy - 22, 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = PALETTE.woodDark;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
 
       // Numbered mosaic tiles
       for (const tile of track.tiles) {

@@ -59,12 +59,19 @@ export class PlayState {
 
       const abacusW = 820;
       const abacusX = (this.game.virtualWidth - abacusW) / 2;
-      this.abacus = new MosaicAbacus(this.level.columns, {
-        x: abacusX,
-        y: 185,
-        w: abacusW,
-        h: 365,
-      });
+      this.abacus = new MosaicAbacus(
+        this.level.columns,
+        {
+          x: abacusX,
+          y: 185,
+          w: abacusW,
+          h: 365,
+        },
+        {
+          linkedTracks: this.level.linkedTracks,
+          restrictedPeg: this.level.restrictedPeg,
+        }
+      );
 
       if (this.level.id === 1 && this.puzzleIndex === 0) {
         this.tutorial.start();
