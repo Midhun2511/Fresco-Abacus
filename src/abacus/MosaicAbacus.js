@@ -1,6 +1,6 @@
 import { PALETTE, drawRoundedRect } from '../engine/UI.js';
 
-const ROW_LABELS = ['Ones', 'Tens', 'Hundreds', 'Thousands'];
+const ROW_LABELS = ['Ones', 'Tens', 'Hundreds', 'Thousands', 'Ten-Thousands', 'Hundred-Thousands'];
 
 /**
  * Plaster-mosaic abacus with horizontal tracks, draggable numbered tiles,
