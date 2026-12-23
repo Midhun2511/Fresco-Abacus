@@ -1,6 +1,9 @@
 import { Game } from './engine/Game.js';
+import { CinematicState } from './states/CinematicState.js';
 import { MenuState } from './states/MenuState.js';
 import { LevelSelectState } from './states/LevelSelectState.js';
+import { InstructionsState } from './states/InstructionsState.js';
+import { SettingsState } from './states/SettingsState.js';
 import { PlayState } from './states/PlayState.js';
 import { PauseState } from './states/PauseState.js';
 import { VictoryState } from './states/VictoryState.js';
@@ -12,12 +15,15 @@ window.addEventListener('DOMContentLoaded', () => {
     virtualHeight: 720,
   });
 
+  game.registerState('cinematic', new CinematicState(game));
   game.registerState('menu', new MenuState(game));
   game.registerState('levelSelect', new LevelSelectState(game));
+  game.registerState('instructions', new InstructionsState(game));
+  game.registerState('settings', new SettingsState(game));
   game.registerState('play', new PlayState(game));
   game.registerState('pause', new PauseState(game));
   game.registerState('victory', new VictoryState(game));
 
-  game.changeState('menu');
+  game.changeState('cinematic');
   game.start();
 });
