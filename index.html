@@ -10,6 +10,16 @@
   <div id="game-container">
     <canvas id="game-canvas" aria-label="Fresco Abacus Game"></canvas>
   </div>
+  <script>
+    if (window.location.protocol === 'file:') {
+      document.body.innerHTML =
+        '<div style="color:#f2e6d0;font-family:Georgia,serif;text-align:center;padding:60px 20px;">' +
+        '<h1>Fresco Abacus</h1>' +
+        '<p style="margin-top:16px;font-size:18px;">ES Modules require a local web server (cannot run over <code>file://</code>).</p>' +
+        '<p style="margin-top:12px;font-size:16px;">Run <code>python -m http.server 8080</code> in the project folder and open <strong>http://localhost:8080</strong></p>' +
+        '</div>';
+    }
+  </script>
   <script type="module" src="src/main.js"></script>
 </body>
 </html>
