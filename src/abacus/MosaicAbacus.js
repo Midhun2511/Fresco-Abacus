@@ -174,11 +174,15 @@ export class MosaicAbacus {
     });
   }
 
-  update(dt) {
+  update(dt, { tideForce = 0 } = {}) {
     const snapSpeed = Math.min(1, dt * 14);
     for (const track of this.tracks) {
       for (const tile of track.tiles) {
         if (tile === this.draggedTile) continue;
+
+        if (tideForce !== 0) {
+          tile.vx += tideForce * dt;
+        }
 
         if (Math.abs(tile.vx) > 4) {
           this.moveTileWithCollisions(track, tile, tile.x + tile.vx * dt);

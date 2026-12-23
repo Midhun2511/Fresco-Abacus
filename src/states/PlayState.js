@@ -145,7 +145,10 @@ export class PlayState {
         return;
       }
     }
-    this.abacus.update(dt);
+    const tideRising = Math.floor(this.elapsed / 12) % 2 === 0;
+    const tideStrength = this.level.tideStrength || 0;
+    const tideForce = tideStrength * (tideRising ? 1 : -1);
+    this.abacus.update(dt, { tideForce });
     this.evaluation = this.calcEngine.evaluate(this.abacus, this.currentPuzzle.target);
     this.leonardo.update(dt);
 

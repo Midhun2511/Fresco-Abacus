@@ -19,8 +19,10 @@ export const LEVELS = [
   {
     id: 2,
     title: "The Merchant's Ledger",
-    subtitle: 'Hundreds',
+    subtitle: 'Hundreds & Tide Currents',
     columns: 3,
+    duration: 135,
+    tideStrength: 18,
     puzzles: [
       { prompt: '125', target: 125 },
       { prompt: '304', target: 304 },
