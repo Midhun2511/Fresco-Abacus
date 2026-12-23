@@ -5,6 +5,7 @@ import { getLevelDialogue } from '../dialogue/storyData.js';
 import { Button, PALETTE, drawRoundedRect } from '../engine/UI.js';
 import { RenaissanceDome } from '../environment/RenaissanceDome.js';
 import { LEVELS, getLevelById } from '../levels/levels.js';
+import { TutorialOverlay } from '../tutorial/TutorialOverlay.js';
 import { GameHUD } from '../ui/GameHUD.js';
 
 export class PlayState {
@@ -22,6 +23,7 @@ export class PlayState {
     this.leonardo = new Leonardo({ x: 200, y: 625 });
     this.hud = new GameHUD();
     this.dome = new RenaissanceDome();
+    this.tutorial = new TutorialOverlay(game);
     this.levelDuration = 180;
     this.remainingTime = 120;
     this.hintsLeft = 3;
@@ -63,6 +65,12 @@ export class PlayState {
         w: abacusW,
         h: 365,
       });
+
+      if (this.level.id === 1 && this.puzzleIndex === 0) {
+        this.tutorial.start();
+      } else {
+        this.tutorial.active = false;
+      }
     }
 
     this.buttons = [
@@ -218,11 +226,13 @@ export class PlayState {
     if (this.abacus.getTotalValue() === this.currentPuzzle.target) {
       this.isSolved = true;
       this.solveTimer = 0;
+      this.tutorial.onPuzzleSolved();
       this.game.audio.playChime();
     }
   }
 
   handleInput(event) {
+    if (this.tutorial.handleInput(event)) return;
     for (const btn of this.buttons) {
       if (btn.handleInput(event)) return;
     }
@@ -265,6 +275,7 @@ export class PlayState {
     } else if (event.type === 'pointerup' && !this.isSolved) {
       if (this.abacus.onPointerUp()) {
         this.game.audio.playBeadClack(0.9);
+        this.tutorial.onTileMoved(this.abacus.getTotalValue());
         this.checkSolution();
       }
     }
@@ -293,6 +304,7 @@ export class PlayState {
     if (this.evaluation) {
       this.calcEngine.renderColumnBadges(ctx, this.abacus, this.evaluation);
     }
+    this.tutorial.render(ctx);
 
     // Interactive Leonardo & proximity indicators
     this.leonardo.render(ctx);
