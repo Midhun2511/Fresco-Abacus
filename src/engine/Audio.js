@@ -6,6 +6,8 @@ export class Audio {
   constructor() {
     this.ctx = null;
     this.muted = false;
+    this._musicTimer = null;
+    this._musicStep = 0;
   }
 
   unlock() {
@@ -18,11 +20,62 @@ export class Audio {
     if (this.ctx && this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
     }
+    this.startMusic();
   }
 
   toggleMute() {
     this.muted = !this.muted;
     return this.muted;
+  }
+
+  startMusic() {
+    if (this._musicTimer !== null || !this.ctx) return;
+    // Gentle Renaissance D-Dorian lute-like arpeggio
+    const notes = [293.66, 349.23, 440.0, 523.25, 587.33, 523.25, 440.0, 349.23];
+    this._musicTimer = setInterval(() => {
+      if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
+      const now = this.ctx.currentTime;
+      const freq = notes[this._musicStep % notes.length];
+      this._musicStep += 1;
+
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, now);
+
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.035, now + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.55);
+
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.58);
+    }, 600);
+  }
+
+  playButtonClick() {
+    this.playBeadClack(1.2);
+  }
+
+  playTileSlide() {
+    this.playBeadClack(0.95);
+  }
+
+  playPlasterCrack() {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(160, now);
+    osc.frequency.exponentialRampToValueAtTime(45, now + 0.12);
+    gain.gain.setValueAtTime(0.09, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.14);
   }
 
   playBeadClack(pitch = 1) {
