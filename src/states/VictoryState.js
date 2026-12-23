@@ -84,10 +84,14 @@ export class VictoryState {
 
     const isFinal = this.level.id === LEVELS.length;
     ctx.fillStyle = PALETTE.olive;
-    ctx.font = 'bold 44px Georgia, serif';
+    ctx.font = 'bold 42px Georgia, serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(isFinal ? 'Master of the Fresco!' : 'Level Complete!', w / 2, 195);
+    ctx.fillText(
+      isFinal ? 'Dome Stabilized — Blueprint Restored!' : 'Level Complete!',
+      w / 2,
+      195
+    );
 
     ctx.fillStyle = PALETTE.inkMuted;
     ctx.font = '22px Georgia, serif';
