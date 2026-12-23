@@ -1,3 +1,4 @@
+import { CalculationEngine } from '../abacus/CalculationEngine.js';
 import { MosaicAbacus } from '../abacus/MosaicAbacus.js';
 import { Leonardo, drawInteractionIndicator } from '../characters/Leonardo.js';
 import { getLevelDialogue } from '../dialogue/storyData.js';
@@ -10,6 +11,8 @@ export class PlayState {
     this.level = LEVELS[0];
     this.puzzleIndex = 0;
     this.abacus = new MosaicAbacus(2);
+    this.calcEngine = new CalculationEngine();
+    this.evaluation = null;
     this.buttons = [];
     this.solveTimer = 0;
     this.isSolved = false;
@@ -106,6 +109,7 @@ export class PlayState {
   update(dt) {
     this.elapsed += dt;
     this.abacus.update(dt);
+    this.evaluation = this.calcEngine.evaluate(this.abacus, this.currentPuzzle.target);
     this.leonardo.update(dt);
 
     // Check proximity to workshop puzzle objects
@@ -284,8 +288,11 @@ export class PlayState {
 
     ctx.restore();
 
-    // Abacus
+    // Abacus & column-sum balance badges
     this.abacus.render(ctx);
+    if (this.evaluation) {
+      this.calcEngine.renderColumnBadges(ctx, this.abacus, this.evaluation);
+    }
 
     // Interactive Leonardo & proximity indicators
     this.leonardo.render(ctx);
@@ -321,7 +328,11 @@ export class PlayState {
     ctx.font = 'bold 24px Georgia, serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(`Current Value: ${this.abacus.getTotalValue()}`, w / 2, h - 44);
+    ctx.fillText(
+      `Target: ${this.currentPuzzle.target}   •   Current Sum: ${this.abacus.getTotalValue()}`,
+      w / 2,
+      h - 44
+    );
     ctx.restore();
 
     for (const btn of this.buttons) {
