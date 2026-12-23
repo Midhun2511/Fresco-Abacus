@@ -1,5 +1,4 @@
-import { AbacusModel } from '../abacus/AbacusModel.js';
-import { AbacusRenderer } from '../abacus/AbacusRenderer.js';
+import { MosaicAbacus } from '../abacus/MosaicAbacus.js';
 import { Leonardo, drawInteractionIndicator } from '../characters/Leonardo.js';
 import { getLevelDialogue } from '../dialogue/storyData.js';
 import { Button, PALETTE, drawFrescoBackground, drawRoundedRect } from '../engine/UI.js';
@@ -10,8 +9,7 @@ export class PlayState {
     this.game = game;
     this.level = LEVELS[0];
     this.puzzleIndex = 0;
-    this.model = new AbacusModel(2);
-    this.renderer = new AbacusRenderer(this.model);
+    this.abacus = new MosaicAbacus(2);
     this.buttons = [];
     this.solveTimer = 0;
     this.isSolved = false;
@@ -44,14 +42,13 @@ export class PlayState {
       this.isSolved = false;
       this.solveTimer = 0;
 
-      const abacusW = Math.min(860, 260 + this.level.columns * 150);
+      const abacusW = 820;
       const abacusX = (this.game.virtualWidth - abacusW) / 2;
-      this.model = new AbacusModel(this.level.columns);
-      this.renderer = new AbacusRenderer(this.model, {
+      this.abacus = new MosaicAbacus(this.level.columns, {
         x: abacusX,
         y: 185,
         w: abacusW,
-        h: 410,
+        h: 365,
       });
     }
 
@@ -98,7 +95,7 @@ export class PlayState {
 
   resetAbacus() {
     if (this.isSolved) return;
-    this.model.reset();
+    this.abacus.reset();
     this.game.audio.playBeadClack(0.8);
   }
 
@@ -108,7 +105,7 @@ export class PlayState {
 
   update(dt) {
     this.elapsed += dt;
-    this.renderer.update(dt);
+    this.abacus.update(dt);
     this.leonardo.update(dt);
 
     // Check proximity to workshop puzzle objects
@@ -168,7 +165,7 @@ export class PlayState {
 
     if (this.puzzleIndex + 1 < this.level.puzzles.length) {
       this.puzzleIndex += 1;
-      this.model.reset();
+      this.abacus.reset();
     } else {
       this.game.completeLevel(this.level.id, LEVELS.length);
       this.game.audio.playVictory();
@@ -189,7 +186,7 @@ export class PlayState {
 
   checkSolution() {
     if (this.isSolved) return;
-    if (this.model.getTotalValue() === this.currentPuzzle.target) {
+    if (this.abacus.getTotalValue() === this.currentPuzzle.target) {
       this.isSolved = true;
       this.solveTimer = 0;
       this.game.audio.playChime();
@@ -229,18 +226,17 @@ export class PlayState {
     }
 
     if (event.type === 'pointerdown' && !this.isSolved) {
-      const hit = this.renderer.hitTest(event.x, event.y);
-      if (hit) {
-        if (hit.type === 'heaven') {
-          this.model.toggleHeaven(hit.col);
-          this.game.audio.playBeadClack(1.15);
-        } else {
-          this.model.clickEarth(hit.col, hit.beadIndex);
-          this.game.audio.playBeadClack(0.95);
-        }
-        this.checkSolution();
+      if (this.abacus.onPointerDown(event.x, event.y)) {
+        this.game.audio.playBeadClack(1.05);
       } else if (event.y >= 570) {
         this.leonardo.setTarget(event.x, event.y);
+      }
+    } else if (event.type === 'pointermove' && !this.isSolved) {
+      this.abacus.onPointerMove(event.x);
+    } else if (event.type === 'pointerup' && !this.isSolved) {
+      if (this.abacus.onPointerUp()) {
+        this.game.audio.playBeadClack(0.9);
+        this.checkSolution();
       }
     }
   }
@@ -289,7 +285,7 @@ export class PlayState {
     ctx.restore();
 
     // Abacus
-    this.renderer.render(ctx);
+    this.abacus.render(ctx);
 
     // Interactive Leonardo & proximity indicators
     this.leonardo.render(ctx);
@@ -325,7 +321,7 @@ export class PlayState {
     ctx.font = 'bold 24px Georgia, serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(`Current Value: ${this.model.getTotalValue()}`, w / 2, h - 44);
+    ctx.fillText(`Current Value: ${this.abacus.getTotalValue()}`, w / 2, h - 44);
     ctx.restore();
 
     for (const btn of this.buttons) {
