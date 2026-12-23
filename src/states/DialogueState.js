@@ -1,15 +1,17 @@
 import { DialogueSystem } from '../dialogue/DialogueSystem.js';
 import { PALETTE } from '../engine/UI.js';
+import { RenaissanceDome } from '../environment/RenaissanceDome.js';
 
 /**
  * Reusable game state that presents a character dialogue sequence
- * over a warm Renaissance workshop backdrop.
+ * over the Renaissance dome workshop backdrop.
  */
 export class DialogueState {
   constructor(game) {
     this.game = game;
     this.dialogue = null;
     this.title = '';
+    this.dome = new RenaissanceDome();
   }
 
   enter({ lines = [], title = '', onComplete = null } = {}) {
@@ -22,6 +24,7 @@ export class DialogueState {
   }
 
   update(dt) {
+    this.dome.update(dt);
     if (this.dialogue) {
       this.dialogue.update(dt);
     }
@@ -35,14 +38,7 @@ export class DialogueState {
 
   render(ctx) {
     const { virtualWidth: w, virtualHeight: h } = this.game;
-
-    // Warm workshop backdrop
-    const bg = ctx.createLinearGradient(0, 0, 0, h);
-    bg.addColorStop(0, '#3a2b1e');
-    bg.addColorStop(0.65, '#6e4e35');
-    bg.addColorStop(1, '#2b2118');
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, w, h);
+    this.dome.render(ctx, w, h, { mood: 'workshop' });
 
     if (this.title) {
       ctx.save();

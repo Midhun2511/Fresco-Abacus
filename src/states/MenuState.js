@@ -1,18 +1,12 @@
 import { Button, PALETTE, drawRoundedRect } from '../engine/UI.js';
+import { RenaissanceDome } from '../environment/RenaissanceDome.js';
 
 export class MenuState {
   constructor(game) {
     this.game = game;
     this.buttons = [];
-    this.elapsed = 0;
+    this.dome = new RenaissanceDome();
     this.showExitNotice = false;
-    this.motes = Array.from({ length: 28 }, (_, i) => ({
-      x: ((i * 197) % 1200) + 40,
-      y: ((i * 131) % 660) + 30,
-      r: 1.5 + (i % 3) * 0.9,
-      speed: 10 + (i % 5) * 4,
-      phase: i * 0.7,
-    }));
   }
 
   enter() {
@@ -90,14 +84,7 @@ export class MenuState {
   exit() {}
 
   update(dt) {
-    this.elapsed += dt;
-    for (const m of this.motes) {
-      m.y -= m.speed * dt;
-      m.x += Math.sin(this.elapsed + m.phase) * 6 * dt;
-      if (m.y < 20) {
-        m.y = this.game.virtualHeight - 20;
-      }
-    }
+    this.dome.update(dt);
   }
 
   handleInput(event) {
@@ -196,7 +183,7 @@ export class MenuState {
 
   render(ctx) {
     const { virtualWidth: w, virtualHeight: h } = this.game;
-    this.drawAnimatedDome(ctx, w, h);
+    this.dome.render(ctx, w, h, { mood: 'bright' });
 
     // Title banner
     ctx.save();
