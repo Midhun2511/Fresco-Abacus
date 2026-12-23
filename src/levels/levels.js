@@ -8,6 +8,7 @@ export const LEVELS = [
     title: 'First Reckoning',
     subtitle: 'Units & Tens',
     columns: 2,
+    duration: 180,
     puzzles: [
       { prompt: '7', target: 7 },
       { prompt: '14', target: 14 },

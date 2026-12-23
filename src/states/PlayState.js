@@ -2,7 +2,8 @@ import { CalculationEngine } from '../abacus/CalculationEngine.js';
 import { MosaicAbacus } from '../abacus/MosaicAbacus.js';
 import { Leonardo, drawInteractionIndicator } from '../characters/Leonardo.js';
 import { getLevelDialogue } from '../dialogue/storyData.js';
-import { Button, PALETTE, drawFrescoBackground, drawRoundedRect } from '../engine/UI.js';
+import { Button, PALETTE, drawRoundedRect } from '../engine/UI.js';
+import { RenaissanceDome } from '../environment/RenaissanceDome.js';
 import { LEVELS, getLevelById } from '../levels/levels.js';
 import { GameHUD } from '../ui/GameHUD.js';
 
@@ -20,7 +21,8 @@ export class PlayState {
     this.elapsed = 0;
     this.leonardo = new Leonardo({ x: 200, y: 625 });
     this.hud = new GameHUD();
-    this.levelDuration = 120;
+    this.dome = new RenaissanceDome();
+    this.levelDuration = 180;
     this.remainingTime = 120;
     this.hintsLeft = 3;
     this.activeHotspot = null;
@@ -49,6 +51,7 @@ export class PlayState {
       this.puzzleIndex = 0;
       this.isSolved = false;
       this.solveTimer = 0;
+      this.levelDuration = this.level.duration || 120;
       this.remainingTime = this.levelDuration;
       this.hintsLeft = 3;
 
@@ -126,6 +129,7 @@ export class PlayState {
 
   update(dt) {
     this.elapsed += dt;
+    this.dome.update(dt);
     if (!this.isSolved && this.remainingTime > 0) {
       this.remainingTime = Math.max(0, this.remainingTime - dt);
     }
@@ -268,7 +272,7 @@ export class PlayState {
 
   render(ctx) {
     const { virtualWidth: w, virtualHeight: h } = this.game;
-    drawFrescoBackground(ctx, w, h);
+    this.dome.render(ctx, w, h, { mood: 'bright' });
 
     this.hud.render(ctx, w, h, {
       levelId: this.level.id,
