@@ -4,6 +4,7 @@ import { Leonardo, drawInteractionIndicator } from '../characters/Leonardo.js';
 import { getLevelDialogue } from '../dialogue/storyData.js';
 import { Button, PALETTE, drawFrescoBackground, drawRoundedRect } from '../engine/UI.js';
 import { LEVELS, getLevelById } from '../levels/levels.js';
+import { GameHUD } from '../ui/GameHUD.js';
 
 export class PlayState {
   constructor(game) {
@@ -18,6 +19,10 @@ export class PlayState {
     this.isSolved = false;
     this.elapsed = 0;
     this.leonardo = new Leonardo({ x: 200, y: 625 });
+    this.hud = new GameHUD();
+    this.levelDuration = 120;
+    this.remainingTime = 120;
+    this.hintsLeft = 3;
     this.activeHotspot = null;
     this.contextMessage = null;
     this.contextTimer = 0;
@@ -44,6 +49,8 @@ export class PlayState {
       this.puzzleIndex = 0;
       this.isSolved = false;
       this.solveTimer = 0;
+      this.remainingTime = this.levelDuration;
+      this.hintsLeft = 3;
 
       const abacusW = 820;
       const abacusX = (this.game.virtualWidth - abacusW) / 2;
@@ -73,10 +80,10 @@ export class PlayState {
         y: 36,
         w: 116,
         h: 44,
-        label: 'Reset',
-        variant: 'ghost',
+        label: 'Hint',
+        variant: 'secondary',
         onClick: () => {
-          this.resetAbacus();
+          this.useHint();
         },
       }),
       new Button({
@@ -96,6 +103,17 @@ export class PlayState {
 
   exit() {}
 
+  useHint() {
+    if (this.hintsLeft <= 0 || !this.evaluation) return;
+    const unbalanced = this.evaluation.columns.find((c) => c.status !== 'balanced');
+    if (!unbalanced) return;
+    this.hintsLeft -= 1;
+    const dir = unbalanced.status === 'over' ? 'fewer' : 'more';
+    this.contextMessage = `Hint: Set the ${unbalanced.label} track to ${unbalanced.targetDigit} (needs ${dir}).`;
+    this.contextTimer = 4.0;
+    this.game.audio.playBeadClack(1.15);
+  }
+
   resetAbacus() {
     if (this.isSolved) return;
     this.abacus.reset();
@@ -108,6 +126,9 @@ export class PlayState {
 
   update(dt) {
     this.elapsed += dt;
+    if (!this.isSolved && this.remainingTime > 0) {
+      this.remainingTime = Math.max(0, this.remainingTime - dt);
+    }
     this.abacus.update(dt);
     this.evaluation = this.calcEngine.evaluate(this.abacus, this.currentPuzzle.target);
     this.leonardo.update(dt);
@@ -249,44 +270,19 @@ export class PlayState {
     const { virtualWidth: w, virtualHeight: h } = this.game;
     drawFrescoBackground(ctx, w, h);
 
-    ctx.save();
-    // Level header
-    ctx.fillStyle = PALETTE.ink;
-    ctx.font = 'bold 26px Georgia, serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(`Level ${this.level.id}: ${this.level.title}`, w / 2, 52);
-
-    ctx.fillStyle = PALETTE.inkMuted;
-    ctx.font = '16px Georgia, serif';
-    ctx.fillText(
-      `Puzzle ${this.puzzleIndex + 1} of ${this.level.puzzles.length}`,
-      w / 2,
-      82
-    );
-
-    // Target prompt banner
-    const bannerW = 460;
-    const bannerH = 62;
-    const bannerX = w / 2 - bannerW / 2;
-    const bannerY = 104;
-
-    ctx.fillStyle = this.isSolved ? '#dce8cf' : '#fff8ec';
-    drawRoundedRect(ctx, bannerX, bannerY, bannerW, bannerH, 14);
-    ctx.fill();
-
-    ctx.strokeStyle = this.isSolved ? PALETTE.olive : PALETTE.terracotta;
-    ctx.lineWidth = 3;
-    ctx.stroke();
-
-    ctx.fillStyle = this.isSolved ? PALETTE.olive : PALETTE.terracottaDark;
-    ctx.font = 'bold 30px Georgia, serif';
-    const label = this.isSolved
-      ? `✓ Matched: ${this.currentPuzzle.target}`
-      : `Set: ${this.currentPuzzle.prompt}`;
-    ctx.fillText(label, w / 2, bannerY + bannerH / 2 + 1);
-
-    ctx.restore();
+    this.hud.render(ctx, w, h, {
+      levelId: this.level.id,
+      levelTitle: this.level.title,
+      puzzleIndex: this.puzzleIndex,
+      totalPuzzles: this.level.puzzles.length,
+      targetSum: this.currentPuzzle.target,
+      actualSum: this.abacus.getTotalValue(),
+      remainingTime: this.remainingTime,
+      dryingPercent: (1 - this.remainingTime / this.levelDuration) * 100,
+      tideRising: Math.floor(this.elapsed / 12) % 2 === 0,
+      hintsLeft: this.hintsLeft,
+      isSolved: this.isSolved,
+    });
 
     // Abacus & column-sum balance badges
     this.abacus.render(ctx);
