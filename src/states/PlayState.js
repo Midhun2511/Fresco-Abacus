@@ -1,5 +1,6 @@
 import { AbacusModel } from '../abacus/AbacusModel.js';
 import { AbacusRenderer } from '../abacus/AbacusRenderer.js';
+import { Leonardo, drawInteractionIndicator } from '../characters/Leonardo.js';
 import { getLevelDialogue } from '../dialogue/storyData.js';
 import { Button, PALETTE, drawFrescoBackground, drawRoundedRect } from '../engine/UI.js';
 import { LEVELS, getLevelById } from '../levels/levels.js';
@@ -14,6 +15,11 @@ export class PlayState {
     this.buttons = [];
     this.solveTimer = 0;
     this.isSolved = false;
+    this.elapsed = 0;
+    this.leonardo = new Leonardo({ x: 200, y: 625 });
+    this.activeHotspot = null;
+    this.contextMessage = null;
+    this.contextTimer = 0;
   }
 
   enter({ levelId = 1, resume = false, skipDialogue = false } = {}) {
@@ -101,7 +107,52 @@ export class PlayState {
   }
 
   update(dt) {
+    this.elapsed += dt;
     this.renderer.update(dt);
+    this.leonardo.update(dt);
+
+    // Check proximity to workshop puzzle objects
+    const hotspots = [
+      {
+        id: 'board',
+        x: 165,
+        y: 590,
+        indicatorY: 530,
+        label: '[E] Calculation Board',
+        message: 'Leonardo: "Roman numerals & ratios—each rod multiplies by ten!"',
+      },
+      {
+        id: 'abacus',
+        x: 640,
+        y: 605,
+        indicatorY: 550,
+        label: '[E] Inspect Abacus',
+        message: `Leonardo: "Target is ${this.currentPuzzle.target}. Lapis = 5, Terracotta = 1."`,
+      },
+      {
+        id: 'scaffold',
+        x: 1110,
+        y: 605,
+        indicatorY: 530,
+        label: '[E] Scaffolding',
+        message: 'Leonardo: "Master Aurelio’s dome frescoes await once this ledger is balanced."',
+      },
+    ];
+
+    this.activeHotspot = null;
+    for (const h of hotspots) {
+      if (Math.abs(this.leonardo.x - h.x) < 110) {
+        this.activeHotspot = h;
+        break;
+      }
+    }
+
+    if (this.contextTimer > 0) {
+      this.contextTimer -= dt;
+      if (this.contextTimer <= 0) {
+        this.contextMessage = null;
+      }
+    }
 
     if (this.isSolved) {
       this.solveTimer += dt;
@@ -150,7 +201,19 @@ export class PlayState {
       if (btn.handleInput(event)) return;
     }
 
+    if (event.type === 'keyup') {
+      this.leonardo.handleKey(event.code, false);
+      return;
+    }
+
     if (event.type === 'keydown') {
+      this.leonardo.handleKey(event.code, true);
+      if (event.code === 'KeyE' && this.activeHotspot) {
+        this.contextMessage = this.activeHotspot.message;
+        this.contextTimer = 3.5;
+        this.game.audio.playBeadClack(1.1);
+        return;
+      }
       if (event.key === 'Escape' || event.key === 'p' || event.key === 'P') {
         this.game.changeState('pause', { levelId: this.level.id });
         return;
@@ -176,6 +239,8 @@ export class PlayState {
           this.game.audio.playBeadClack(0.95);
         }
         this.checkSolution();
+      } else if (event.y >= 570) {
+        this.leonardo.setTarget(event.x, event.y);
       }
     }
   }
@@ -225,6 +290,34 @@ export class PlayState {
 
     // Abacus
     this.renderer.render(ctx);
+
+    // Interactive Leonardo & proximity indicators
+    this.leonardo.render(ctx);
+    if (this.activeHotspot) {
+      drawInteractionIndicator(
+        ctx,
+        this.activeHotspot.x,
+        this.activeHotspot.indicatorY,
+        this.activeHotspot.label,
+        this.elapsed
+      );
+    }
+
+    if (this.contextMessage) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(255, 248, 236, 0.95)';
+      drawRoundedRect(ctx, w / 2 - 290, h - 108, 580, 40, 10);
+      ctx.fill();
+      ctx.strokeStyle = PALETTE.terracotta;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = PALETTE.ink;
+      ctx.font = 'italic 16px Georgia, serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(this.contextMessage, w / 2, h - 88);
+      ctx.restore();
+    }
 
     // Current total readout at bottom
     ctx.save();

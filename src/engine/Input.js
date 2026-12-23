@@ -11,12 +11,14 @@ export class Input {
     this._onPointerDown = this.handlePointerDown.bind(this);
     this._onPointerUp = this.handlePointerUp.bind(this);
     this._onKeyDown = this.handleKeyDown.bind(this);
+    this._onKeyUp = this.handleKeyUp.bind(this);
 
     const canvas = game.canvas;
     canvas.addEventListener('pointermove', this._onPointerMove);
     canvas.addEventListener('pointerdown', this._onPointerDown);
     window.addEventListener('pointerup', this._onPointerUp);
     window.addEventListener('keydown', this._onKeyDown);
+    window.addEventListener('keyup', this._onKeyUp);
   }
 
   destroy() {
@@ -25,6 +27,7 @@ export class Input {
     canvas.removeEventListener('pointerdown', this._onPointerDown);
     window.removeEventListener('pointerup', this._onPointerUp);
     window.removeEventListener('keydown', this._onKeyDown);
+    window.removeEventListener('keyup', this._onKeyUp);
   }
 
   handlePointerMove(e) {
@@ -56,6 +59,10 @@ export class Input {
       this.game.audio.toggleMute();
     }
     this.dispatch({ type: 'keydown', key: e.key, code: e.code });
+  }
+
+  handleKeyUp(e) {
+    this.dispatch({ type: 'keyup', key: e.key, code: e.code });
   }
 
   dispatch(event) {
