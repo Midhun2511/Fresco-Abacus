@@ -1,5 +1,6 @@
 import { AbacusModel } from '../abacus/AbacusModel.js';
 import { AbacusRenderer } from '../abacus/AbacusRenderer.js';
+import { getLevelDialogue } from '../dialogue/storyData.js';
 import { Button, PALETTE, drawFrescoBackground, drawRoundedRect } from '../engine/UI.js';
 import { LEVELS, getLevelById } from '../levels/levels.js';
 
@@ -15,7 +16,22 @@ export class PlayState {
     this.isSolved = false;
   }
 
-  enter({ levelId = 1, resume = false } = {}) {
+  enter({ levelId = 1, resume = false, skipDialogue = false } = {}) {
+    if (!resume && !skipDialogue) {
+      const preLines = getLevelDialogue(levelId, 'pre');
+      if (preLines.length > 0) {
+        const lvl = getLevelById(levelId);
+        this.game.changeState('dialogue', {
+          lines: preLines,
+          title: `Level ${lvl.id}: ${lvl.title}`,
+          onComplete: () => {
+            this.game.changeState('play', { levelId, skipDialogue: true });
+          },
+        });
+        return;
+      }
+    }
+
     if (!resume) {
       this.level = getLevelById(levelId);
       this.puzzleIndex = 0;
@@ -105,7 +121,18 @@ export class PlayState {
     } else {
       this.game.completeLevel(this.level.id, LEVELS.length);
       this.game.audio.playVictory();
-      this.game.changeState('victory', { levelId: this.level.id });
+      const postLines = getLevelDialogue(this.level.id, 'post');
+      if (postLines.length > 0) {
+        this.game.changeState('dialogue', {
+          lines: postLines,
+          title: `Level ${this.level.id} Complete`,
+          onComplete: () => {
+            this.game.changeState('victory', { levelId: this.level.id });
+          },
+        });
+      } else {
+        this.game.changeState('victory', { levelId: this.level.id });
+      }
     }
   }
 
