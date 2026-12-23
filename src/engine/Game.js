@@ -42,12 +42,13 @@ export class Game {
         return {
           unlockedLevel: Math.max(1, Number(parsed.unlockedLevel) || 1),
           completedLevels: Array.isArray(parsed.completedLevels) ? parsed.completedLevels : [],
+          stars: parsed.stars && typeof parsed.stars === 'object' ? parsed.stars : {},
         };
       }
     } catch {
       // Ignore storage errors in restricted environments
     }
-    return { unlockedLevel: 1, completedLevels: [] };
+    return { unlockedLevel: 1, completedLevels: [], stars: {} };
   }
 
   saveProgress() {
@@ -58,10 +59,12 @@ export class Game {
     }
   }
 
-  completeLevel(levelId, totalLevels) {
+  completeLevel(levelId, totalLevels, stars = 1) {
     if (!this.progress.completedLevels.includes(levelId)) {
       this.progress.completedLevels.push(levelId);
     }
+    const prevStars = this.progress.stars[levelId] || 0;
+    this.progress.stars[levelId] = Math.max(prevStars, stars);
     if (levelId >= this.progress.unlockedLevel && levelId < totalLevels) {
       this.progress.unlockedLevel = levelId + 1;
     }

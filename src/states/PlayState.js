@@ -140,6 +140,10 @@ export class PlayState {
     this.dome.update(dt);
     if (!this.isSolved && this.remainingTime > 0) {
       this.remainingTime = Math.max(0, this.remainingTime - dt);
+      if (this.remainingTime <= 0) {
+        this.game.changeState('failure', { levelId: this.level.id });
+        return;
+      }
     }
     this.abacus.update(dt);
     this.evaluation = this.calcEngine.evaluate(this.abacus, this.currentPuzzle.target);
@@ -204,7 +208,12 @@ export class PlayState {
       this.puzzleIndex += 1;
       this.abacus.reset();
     } else {
-      this.game.completeLevel(this.level.id, LEVELS.length);
+      const timeRatio = this.remainingTime / this.levelDuration;
+      let stars = 1;
+      if (timeRatio >= 0.45 && this.hintsLeft >= 2) stars = 3;
+      else if (timeRatio >= 0.2) stars = 2;
+
+      this.game.completeLevel(this.level.id, LEVELS.length, stars);
       this.game.audio.playVictory();
       const postLines = getLevelDialogue(this.level.id, 'post');
       if (postLines.length > 0) {
@@ -212,11 +221,11 @@ export class PlayState {
           lines: postLines,
           title: `Level ${this.level.id} Complete`,
           onComplete: () => {
-            this.game.changeState('victory', { levelId: this.level.id });
+            this.game.changeState('victory', { levelId: this.level.id, stars });
           },
         });
       } else {
-        this.game.changeState('victory', { levelId: this.level.id });
+        this.game.changeState('victory', { levelId: this.level.id, stars });
       }
     }
   }

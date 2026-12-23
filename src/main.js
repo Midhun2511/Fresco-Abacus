@@ -8,6 +8,7 @@ import { DialogueState } from './states/DialogueState.js';
 import { PlayState } from './states/PlayState.js';
 import { PauseState } from './states/PauseState.js';
 import { VictoryState } from './states/VictoryState.js';
+import { FailureState } from './states/FailureState.js';
 
 window.addEventListener('DOMContentLoaded', () => {
   const canvas = document.getElementById('game-canvas');
@@ -25,6 +26,7 @@ window.addEventListener('DOMContentLoaded', () => {
   game.registerState('play', new PlayState(game));
   game.registerState('pause', new PauseState(game));
   game.registerState('victory', new VictoryState(game));
+  game.registerState('failure', new FailureState(game));
 
   game.changeState('cinematic');
   game.start();

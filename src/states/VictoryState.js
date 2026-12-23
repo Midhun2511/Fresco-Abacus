@@ -8,8 +8,9 @@ export class VictoryState {
     this.buttons = [];
   }
 
-  enter({ levelId = 1 } = {}) {
+  enter({ levelId = 1, stars = 3 } = {}) {
     this.level = getLevelById(levelId);
+    this.stars = stars;
     const hasNext = levelId < LEVELS.length;
     const cx = this.game.virtualWidth / 2;
 
@@ -93,8 +94,13 @@ export class VictoryState {
     ctx.fillText(
       `Level ${this.level.id}: ${this.level.title} cleared`,
       w / 2,
-      255
+      242
     );
+
+    const starText = '★ '.repeat(this.stars) + '☆ '.repeat(3 - this.stars);
+    ctx.fillStyle = PALETTE.gold;
+    ctx.font = 'bold 34px Georgia, serif';
+    ctx.fillText(starText.trim(), w / 2, 284);
     ctx.restore();
 
     for (const btn of this.buttons) {
