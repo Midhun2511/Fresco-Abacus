@@ -139,7 +139,8 @@ export class PlayState {
     this.elapsed += dt;
     this.dome.update(dt);
     if (!this.isSolved && this.remainingTime > 0) {
-      this.remainingTime = Math.max(0, this.remainingTime - dt);
+      const dryRate = this.level.plasterDryRate || 1;
+      this.remainingTime = Math.max(0, this.remainingTime - dt * dryRate);
       if (this.remainingTime <= 0) {
         this.game.changeState('failure', { levelId: this.level.id });
         return;

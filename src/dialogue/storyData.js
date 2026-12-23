@@ -32,8 +32,12 @@ export const LEVEL_DIALOGUES = {
         text: 'The guild merchants have arrived with pigment orders. We must add a third rod: the Hundreds column.',
       },
       {
+        speaker: 'aurelio',
+        text: 'Beware, Leonardo! Alternating ebb and flood currents will tug at your tiles, and the lime plaster is drying faster—reducing your time.',
+      },
+      {
         speaker: 'leonardo',
-        text: 'Three columns—from single florins to hundreds. Let us tally their ledgers!',
+        text: 'I will steady the tiles against the tide and finish before the plaster sets!',
       },
     ],
     post: [

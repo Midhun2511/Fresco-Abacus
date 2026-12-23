@@ -23,6 +23,7 @@ export const LEVELS = [
     columns: 3,
     duration: 135,
     tideStrength: 18,
+    plasterDryRate: 1.15,
     puzzles: [
       { prompt: '125', target: 125 },
       { prompt: '304', target: 304 },
