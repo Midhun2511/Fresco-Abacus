@@ -15,6 +15,12 @@ export class RenaissanceDome {
       speed: 8 + (i % 5) * 3.5,
       phase: i * 0.65,
     }));
+    this.debris = Array.from({ length: 18 }, (_, i) => ({
+      x: ((i * 173) % 1160) + 60,
+      y: ((i * 89) % 500),
+      size: 2.5 + (i % 4) * 1.2,
+      speed: 90 + (i % 5) * 30,
+    }));
   }
 
   update(dt) {
@@ -24,6 +30,12 @@ export class RenaissanceDome {
       m.x += Math.sin(this.elapsed + m.phase) * 5 * dt;
       if (m.y < 30) {
         m.y = 670;
+      }
+    }
+    for (const d of this.debris) {
+      d.y += d.speed * dt;
+      if (d.y > 690) {
+        d.y = -10;
       }
     }
   }
@@ -53,6 +65,9 @@ export class RenaissanceDome {
     this.drawWoodenScaffolding(ctx, w, h, collapsingScaffold);
     this.drawWaterChannel(ctx, w, h);
     this.drawMotes(ctx);
+    if (collapsingScaffold) {
+      this.drawFallingPlaster(ctx, w, h);
+    }
 
     ctx.restore();
   }
@@ -307,6 +322,22 @@ export class RenaissanceDome {
       ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
       ctx.fill();
     }
+    ctx.restore();
+  }
+
+  drawFallingPlaster(ctx, w, h) {
+    ctx.save();
+    // Falling plaster particles
+    ctx.fillStyle = 'rgba(242, 230, 208, 0.75)';
+    for (const d of this.debris) {
+      ctx.fillRect(d.x, d.y, d.size, d.size * 1.4);
+    }
+
+    // Pulsing structural warning border
+    const warnAlpha = 0.08 + 0.07 * Math.sin(this.elapsed * 6);
+    ctx.strokeStyle = `rgba(184, 83, 53, ${warnAlpha * 3})`;
+    ctx.lineWidth = 14;
+    ctx.strokeRect(7, 7, w - 14, h - 14);
     ctx.restore();
   }
 }

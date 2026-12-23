@@ -80,12 +80,12 @@ export const LEVEL_DIALOGUES = {
   4: {
     pre: [
       {
-        speaker: 'aurelio',
-        text: 'To carve a fresco, we also scrape away excess plaster. Subtraction and borrowing require a steady eye.',
+        speaker: 'leonardo',
+        text: 'Master Aurelio! The timber scaffolding is groaning—plaster is flaking from the upper ribs!',
       },
       {
-        speaker: 'leonardo',
-        text: 'Taking away without losing the whole—let us test my focus.',
+        speaker: 'aurelio',
+        text: 'The dome is shifting! Five columns, narrow tracks, and fierce reversing tides—move quickly before the plaster hardens!',
       },
     ],
     post: [
@@ -103,11 +103,11 @@ export const LEVEL_DIALOGUES = {
     pre: [
       {
         speaker: 'aurelio',
-        text: 'Behold the four-column abacus, reaching into the thousands. Master this, and the dome’s grand fresco is yours to design.',
+        text: 'The dome trembles, Leonardo! This is our final reckoning—five columns, timed tide windows, and every track linked!',
       },
       {
         speaker: 'leonardo',
-        text: 'Thousands, hundreds, tens, and ones—I will not falter, Master Aurelio!',
+        text: 'I can hear the arches groaning, Master! I will balance the final proportions before the scaffold gives way!',
       },
     ],
     post: [
