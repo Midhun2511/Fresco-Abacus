@@ -1,25 +1,2382 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Fresco Abacus</title>
-  <link rel="stylesheet" href="styles/main.css" />
+  <link rel="icon" href="data:," />
+  <style>
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html,
+    body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #2b2118;
+      font-family: 'Georgia', 'Times New Roman', serif;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+    }
+
+    #game-container {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    #game-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: default;
+    }
+  </style>
 </head>
+
 <body>
   <div id="game-container">
     <canvas id="game-canvas" aria-label="Fresco Abacus Game"></canvas>
   </div>
   <script>
-    if (window.location.protocol === 'file:') {
-      document.body.innerHTML =
-        '<div style="color:#f2e6d0;font-family:Georgia,serif;text-align:center;padding:60px 20px;">' +
-        '<h1>Fresco Abacus</h1>' +
-        '<p style="margin-top:16px;font-size:18px;">ES Modules require a local web server (cannot run over <code>file://</code>).</p>' +
-        '<p style="margin-top:12px;font-size:16px;">Run <code>python -m http.server 8080</code> in the project folder and open <strong>http://localhost:8080</strong></p>' +
-        '</div>';
-    }
+    (() => {
+      // fresco/src/engine/Input.js
+      var Input = class {
+        constructor(game2) {
+          this.game = game2;
+          this.pointer = { x: -1, y: -1, down: false };
+          this._onPointerMove = this.handlePointerMove.bind(this);
+          this._onPointerDown = this.handlePointerDown.bind(this);
+          this._onPointerUp = this.handlePointerUp.bind(this);
+          this._onKeyDown = this.handleKeyDown.bind(this);
+          this._onKeyUp = this.handleKeyUp.bind(this);
+          const canvas = game2.canvas;
+          canvas.addEventListener("pointermove", this._onPointerMove);
+          canvas.addEventListener("pointerdown", this._onPointerDown);
+          window.addEventListener("pointerup", this._onPointerUp);
+          window.addEventListener("pointercancel", this._onPointerUp);
+          window.addEventListener("keydown", this._onKeyDown);
+          window.addEventListener("keyup", this._onKeyUp);
+        }
+        destroy() {
+          const canvas = this.game.canvas;
+          canvas.removeEventListener("pointermove", this._onPointerMove);
+          canvas.removeEventListener("pointerdown", this._onPointerDown);
+          window.removeEventListener("pointerup", this._onPointerUp);
+          window.removeEventListener("pointercancel", this._onPointerUp);
+          window.removeEventListener("keydown", this._onKeyDown);
+          window.removeEventListener("keyup", this._onKeyUp);
+        }
+        handlePointerMove(e) {
+          const pos = this.game.screenToVirtual(e.clientX, e.clientY);
+          this.pointer.x = pos.x;
+          this.pointer.y = pos.y;
+          this.dispatch({ type: "pointermove", x: pos.x, y: pos.y });
+        }
+        handlePointerDown(e) {
+          const pos = this.game.screenToVirtual(e.clientX, e.clientY);
+          this.pointer.x = pos.x;
+          this.pointer.y = pos.y;
+          this.pointer.down = true;
+          this.game.audio.unlock();
+          this.dispatch({ type: "pointerdown", x: pos.x, y: pos.y, button: e.button });
+        }
+        handlePointerUp(e) {
+          const pos = this.game.screenToVirtual(e.clientX, e.clientY);
+          this.pointer.x = pos.x;
+          this.pointer.y = pos.y;
+          this.pointer.down = false;
+          this.dispatch({ type: "pointerup", x: pos.x, y: pos.y, button: e.button });
+        }
+        handleKeyDown(e) {
+          if (e.key === " " || e.key.startsWith("Arrow")) e.preventDefault();
+          if (e.key === "m" || e.key === "M") {
+            this.game.audio.toggleMute();
+          }
+          this.dispatch({ type: "keydown", key: e.key, code: e.code });
+        }
+        handleKeyUp(e) {
+          this.dispatch({ type: "keyup", key: e.key, code: e.code });
+        }
+        dispatch(event) {
+          const state = this.game.currentState;
+          if (state && typeof state.handleInput === "function") {
+            state.handleInput(event);
+          }
+        }
+      };
+
+      // fresco/src/engine/Audio.js
+      var Audio = class {
+        constructor() {
+          this.ctx = null;
+          this.muted = false;
+          this.musicOn = true;
+          this._musicTimer = null;
+          this._musicStep = 0;
+        }
+        unlock() {
+          if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) {
+              this.ctx = new AudioCtx();
+            }
+          }
+          if (this.ctx && this.ctx.state === "suspended") {
+            this.ctx.resume().catch(() => {
+            });
+          }
+          this.startMusic();
+        }
+        toggleMute() {
+          this.muted = !this.muted;
+          return this.muted;
+        }
+        startMusic() {
+          if (this._musicTimer !== null || !this.ctx) return;
+          const notes = [293.66, 349.23, 440, 523.25, 587.33, 523.25, 440, 349.23];
+          this._musicTimer = setInterval(() => {
+            if (this.muted || !this.musicOn || !this.ctx || this.ctx.state !== "running") return;
+            const now = this.ctx.currentTime;
+            const freq = notes[this._musicStep % notes.length];
+            this._musicStep += 1;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = "triangle";
+            osc.frequency.setValueAtTime(freq, now);
+            gain.gain.setValueAtTime(1e-3, now);
+            gain.gain.linearRampToValueAtTime(0.035, now + 0.03);
+            gain.gain.exponentialRampToValueAtTime(8e-4, now + 0.55);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.58);
+          }, 600);
+        }
+        playButtonClick() {
+          this.playBeadClack(1.2);
+        }
+        playTileSlide() {
+          this.playBeadClack(0.95);
+        }
+        /** Filtered noise swell, played when the current turns. */
+        playWater() {
+          if (this.muted || !this.ctx) return;
+          const now = this.ctx.currentTime;
+          const length = Math.floor(this.ctx.sampleRate * 1.1);
+          const buffer = this.ctx.createBuffer(1, length, this.ctx.sampleRate);
+          const data = buffer.getChannelData(0);
+          for (let i = 0; i < length; i++) data[i] = Math.random() * 2 - 1;
+          const src = this.ctx.createBufferSource();
+          const filter = this.ctx.createBiquadFilter();
+          const gain = this.ctx.createGain();
+          src.buffer = buffer;
+          filter.type = "lowpass";
+          filter.frequency.setValueAtTime(300, now);
+          filter.frequency.linearRampToValueAtTime(900, now + 0.5);
+          filter.frequency.linearRampToValueAtTime(250, now + 1.1);
+          gain.gain.setValueAtTime(1e-3, now);
+          gain.gain.linearRampToValueAtTime(0.09, now + 0.4);
+          gain.gain.linearRampToValueAtTime(1e-3, now + 1.1);
+          src.connect(filter);
+          filter.connect(gain);
+          gain.connect(this.ctx.destination);
+          src.start(now);
+        }
+        playPlasterCrack() {
+          if (this.muted || !this.ctx) return;
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = "sawtooth";
+          osc.frequency.setValueAtTime(160, now);
+          osc.frequency.exponentialRampToValueAtTime(45, now + 0.12);
+          gain.gain.setValueAtTime(0.09, now);
+          gain.gain.exponentialRampToValueAtTime(1e-3, now + 0.13);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.14);
+        }
+        playBeadClack(pitch = 1) {
+          if (this.muted || !this.ctx) return;
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = "triangle";
+          osc.frequency.setValueAtTime(320 * pitch, now);
+          osc.frequency.exponentialRampToValueAtTime(110 * pitch, now + 0.055);
+          gain.gain.setValueAtTime(0.18, now);
+          gain.gain.exponentialRampToValueAtTime(1e-3, now + 0.06);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.065);
+        }
+        playChime() {
+          if (this.muted || !this.ctx) return;
+          const now = this.ctx.currentTime;
+          const notes = [523.25, 659.25, 783.99];
+          notes.forEach((freq, idx) => {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = "sine";
+            osc.frequency.setValueAtTime(freq, now + idx * 0.07);
+            gain.gain.setValueAtTime(1e-3, now + idx * 0.07);
+            gain.gain.linearRampToValueAtTime(0.12, now + idx * 0.07 + 0.02);
+            gain.gain.exponentialRampToValueAtTime(1e-3, now + idx * 0.07 + 0.28);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now + idx * 0.07);
+            osc.stop(now + idx * 0.07 + 0.3);
+          });
+        }
+        playVictory() {
+          if (this.muted || !this.ctx) return;
+          const now = this.ctx.currentTime;
+          const notes = [523.25, 659.25, 783.99, 1046.5];
+          notes.forEach((freq, idx) => {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = "triangle";
+            osc.frequency.setValueAtTime(freq, now + idx * 0.1);
+            gain.gain.setValueAtTime(1e-3, now + idx * 0.1);
+            gain.gain.linearRampToValueAtTime(0.15, now + idx * 0.1 + 0.02);
+            gain.gain.exponentialRampToValueAtTime(1e-3, now + idx * 0.1 + 0.45);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now + idx * 0.1);
+            osc.stop(now + idx * 0.1 + 0.48);
+          });
+        }
+      };
+
+      // fresco/src/engine/Game.js
+      var Game = class {
+        constructor(canvas, { virtualWidth = 1280, virtualHeight = 720 } = {}) {
+          this.canvas = canvas;
+          this.ctx = canvas.getContext("2d");
+          this.virtualWidth = virtualWidth;
+          this.virtualHeight = virtualHeight;
+          this.scale = 1;
+          this.offsetX = 0;
+          this.offsetY = 0;
+          this.dpr = 1;
+          this.states = /* @__PURE__ */ new Map();
+          this.currentState = null;
+          this.currentStateName = null;
+          this.audio = new Audio();
+          this.input = new Input(this);
+          this.progress = this.loadProgress();
+          this._rafId = null;
+          this._lastTime = 0;
+          this._onResize = this.resize.bind(this);
+          this._loop = this.loop.bind(this);
+        }
+        loadProgress() {
+          try {
+            const raw = localStorage.getItem("fresco_abacus_progress");
+            if (raw) {
+              const parsed = JSON.parse(raw);
+              return {
+                unlockedLevel: Math.max(1, Number(parsed.unlockedLevel) || 1),
+                completedLevels: Array.isArray(parsed.completedLevels) ? parsed.completedLevels : [],
+                stars: parsed.stars && typeof parsed.stars === "object" ? parsed.stars : {},
+                scores: parsed.scores && typeof parsed.scores === "object" ? parsed.scores : {}
+              };
+            }
+          } catch {
+          }
+          return { unlockedLevel: 1, completedLevels: [], stars: {}, scores: {} };
+        }
+        saveProgress() {
+          try {
+            localStorage.setItem("fresco_abacus_progress", JSON.stringify(this.progress));
+          } catch {
+          }
+        }
+        completeLevel(levelId, totalLevels, stars = 1, score = 0) {
+          this.progress.scores[levelId] = Math.max(this.progress.scores[levelId] || 0, score);
+          if (!this.progress.completedLevels.includes(levelId)) {
+            this.progress.completedLevels.push(levelId);
+          }
+          const prevStars = this.progress.stars[levelId] || 0;
+          this.progress.stars[levelId] = Math.max(prevStars, stars);
+          if (levelId >= this.progress.unlockedLevel && levelId < totalLevels) {
+            this.progress.unlockedLevel = levelId + 1;
+          }
+          this.saveProgress();
+        }
+        resetProgress() {
+          this.progress = { unlockedLevel: 1, completedLevels: [], stars: {}, scores: {} };
+          this.saveProgress();
+        }
+        registerState(name, stateInstance) {
+          this.states.set(name, stateInstance);
+        }
+        changeState(name, params = {}) {
+          const nextState = this.states.get(name);
+          if (!nextState) {
+            throw new Error(`Unknown game state: "${name}"`);
+          }
+          if (this.currentState && typeof this.currentState.exit === "function") {
+            this.currentState.exit();
+          }
+          this.currentState = nextState;
+          this.currentStateName = name;
+          if (typeof this.currentState.enter === "function") {
+            this.currentState.enter(params);
+          }
+        }
+        start() {
+          window.addEventListener("resize", this._onResize);
+          this.resize();
+          this._lastTime = performance.now();
+          this._rafId = requestAnimationFrame(this._loop);
+        }
+        stop() {
+          window.removeEventListener("resize", this._onResize);
+          if (this._rafId !== null) {
+            cancelAnimationFrame(this._rafId);
+            this._rafId = null;
+          }
+          this.input.destroy();
+        }
+        resize() {
+          const rect = this.canvas.parentElement.getBoundingClientRect();
+          this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+          const cssWidth = Math.max(1, Math.floor(rect.width));
+          const cssHeight = Math.max(1, Math.floor(rect.height));
+          this.canvas.width = Math.floor(cssWidth * this.dpr);
+          this.canvas.height = Math.floor(cssHeight * this.dpr);
+          const scaleX = cssWidth / this.virtualWidth;
+          const scaleY = cssHeight / this.virtualHeight;
+          this.scale = Math.min(scaleX, scaleY);
+          this.offsetX = (cssWidth - this.virtualWidth * this.scale) * 0.5;
+          this.offsetY = (cssHeight - this.virtualHeight * this.scale) * 0.5;
+        }
+        screenToVirtual(clientX, clientY) {
+          const rect = this.canvas.getBoundingClientRect();
+          const x = (clientX - rect.left - this.offsetX) / this.scale;
+          const y = (clientY - rect.top - this.offsetY) / this.scale;
+          return { x, y };
+        }
+        loop(now) {
+          const dt = Math.min((now - this._lastTime) / 1e3, 0.05);
+          this._lastTime = now;
+          if (this.currentState && typeof this.currentState.update === "function") {
+            this.currentState.update(dt);
+          }
+          this.render();
+          this._rafId = requestAnimationFrame(this._loop);
+        }
+        render() {
+          const ctx = this.ctx;
+          ctx.save();
+          ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+          const cssW = this.canvas.width / this.dpr;
+          const cssH = this.canvas.height / this.dpr;
+          ctx.fillStyle = "#2b2118";
+          ctx.fillRect(0, 0, cssW, cssH);
+          ctx.translate(this.offsetX, this.offsetY);
+          ctx.scale(this.scale, this.scale);
+          ctx.beginPath();
+          ctx.rect(0, 0, this.virtualWidth, this.virtualHeight);
+          ctx.clip();
+          if (this.currentState && typeof this.currentState.render === "function") {
+            this.currentState.render(ctx);
+          }
+          ctx.restore();
+        }
+      };
+
+      // fresco/src/engine/UI.js
+      var PALETTE = {
+        plaster: "#f2e6d0",
+        plasterDark: "#e4d2b4",
+        terracotta: "#b85335",
+        terracottaDark: "#8e3b23",
+        ochre: "#d49a3a",
+        lapis: "#2c537a",
+        lapisLight: "#3c6e9e",
+        olive: "#5c6e46",
+        ink: "#2b2118",
+        inkMuted: "#6a5847",
+        gold: "#e0b354",
+        wood: "#5b3a24",
+        woodDark: "#3d2516"
+      };
+      function drawRoundedRect(ctx, x, y, w, h, r) {
+        const radius = Math.min(r, w / 2, h / 2);
+        ctx.beginPath();
+        ctx.moveTo(x + radius, y);
+        ctx.lineTo(x + w - radius, y);
+        ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
+        ctx.lineTo(x + w, y + h - radius);
+        ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+        ctx.lineTo(x + radius, y + h);
+        ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
+        ctx.lineTo(x, y + radius);
+        ctx.quadraticCurveTo(x, y, x + radius, y);
+        ctx.closePath();
+      }
+      var Button = class {
+        constructor({ x, y, w, h, label, variant = "primary", onClick, disabled = false }) {
+          this.x = x;
+          this.y = y;
+          this.w = w;
+          this.h = h;
+          this.label = label;
+          this.variant = variant;
+          this.onClick = onClick;
+          this.disabled = disabled;
+          this.hovered = false;
+        }
+        contains(px, py) {
+          return px >= this.x && px <= this.x + this.w && py >= this.y && py <= this.y + this.h;
+        }
+        handleInput(event) {
+          if (this.disabled) {
+            this.hovered = false;
+            return false;
+          }
+          if (event.type === "pointermove") {
+            this.hovered = this.contains(event.x, event.y);
+            return false;
+          }
+          if (event.type === "pointerdown" && this.contains(event.x, event.y)) {
+            if (this.onClick) this.onClick();
+            return true;
+          }
+          return false;
+        }
+        render(ctx) {
+          ctx.save();
+          let bg = PALETTE.terracotta;
+          let border = PALETTE.terracottaDark;
+          let text = "#fff8ec";
+          if (this.variant === "secondary") {
+            bg = PALETTE.lapis;
+            border = "#1d3954";
+          } else if (this.variant === "ghost") {
+            bg = "rgba(255, 248, 236, 0.7)";
+            border = PALETTE.wood;
+            text = PALETTE.ink;
+          }
+          if (this.disabled) {
+            bg = "#cbbba2";
+            border = "#a6967d";
+            text = "#7c6e5a";
+          } else if (this.hovered) {
+            ctx.translate(0, -2);
+          }
+          if (!this.disabled) {
+            ctx.fillStyle = "rgba(43, 33, 24, 0.22)";
+            drawRoundedRect(ctx, this.x, this.y + 4, this.w, this.h, 12);
+            ctx.fill();
+          }
+          ctx.fillStyle = bg;
+          drawRoundedRect(ctx, this.x, this.y, this.w, this.h, 12);
+          ctx.fill();
+          ctx.strokeStyle = border;
+          ctx.lineWidth = 2.5;
+          ctx.stroke();
+          ctx.fillStyle = text;
+          ctx.font = "bold 22px Georgia, serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(this.label, this.x + this.w / 2, this.y + this.h / 2 + 1);
+          ctx.restore();
+        }
+      };
+
+      // fresco/src/entities/RenaissanceDome.js
+      var RenaissanceDome = class {
+        constructor() {
+          this.elapsed = 0;
+          this.motes = Array.from({ length: 24 }, (_, i) => ({
+            x: i * 197 % 1200 + 40,
+            y: i * 131 % 620 + 40,
+            r: 1.4 + i % 3 * 0.8,
+            speed: 8 + i % 5 * 3.5,
+            phase: i * 0.65
+          }));
+          this.debris = Array.from({ length: 18 }, (_, i) => ({
+            x: i * 173 % 1160 + 60,
+            y: i * 89 % 500,
+            size: 2.5 + i % 4 * 1.2,
+            speed: 90 + i % 5 * 30
+          }));
+        }
+        update(dt) {
+          this.elapsed += dt;
+          for (const m of this.motes) {
+            m.y -= m.speed * dt;
+            m.x += Math.sin(this.elapsed + m.phase) * 5 * dt;
+            if (m.y < 30) {
+              m.y = 670;
+            }
+          }
+          for (const d of this.debris) {
+            d.y += d.speed * dt;
+            if (d.y > 690) {
+              d.y = -10;
+            }
+          }
+        }
+        render(ctx, w, h, { mood = "bright", collapsingScaffold = false } = {}) {
+          ctx.save();
+          const sky = ctx.createRadialGradient(w / 2, 110, 40, w / 2, 340, 780);
+          if (mood === "workshop") {
+            sky.addColorStop(0, "#5a432f");
+            sky.addColorStop(0.5, "#423021");
+            sky.addColorStop(1, "#261b12");
+          } else {
+            sky.addColorStop(0, "#fff4dc");
+            sky.addColorStop(0.45, PALETTE.plaster);
+            sky.addColorStop(1, "#cdb38b");
+          }
+          ctx.fillStyle = sky;
+          ctx.fillRect(0, 0, w, h);
+          this.drawDomeVault(ctx, w, h, mood);
+          this.drawFrescoPaintings(ctx, w, h, mood);
+          this.drawMosaicFrieze(ctx, w, h);
+          this.drawStoneColumns(ctx, w, h);
+          this.drawCalculationBoards(ctx, w, h);
+          this.drawWoodenScaffolding(ctx, w, h, collapsingScaffold);
+          this.drawWaterChannel(ctx, w, h);
+          this.drawMotes(ctx);
+          if (collapsingScaffold) {
+            this.drawFallingPlaster(ctx, w, h);
+          }
+          ctx.restore();
+        }
+        drawDomeVault(ctx, w, h, mood) {
+          const cx = w / 2;
+          const cy = 105;
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(Math.sin(this.elapsed * 0.25) * 0.035);
+          for (let i = 0; i < 12; i++) {
+            const angle = i / 12 * Math.PI * 2 + this.elapsed * 0.025;
+            const alpha = (mood === "workshop" ? 0.05 : 0.045) + 0.02 * Math.sin(this.elapsed * 1.4 + i);
+            ctx.fillStyle = `rgba(224, 179, 84, ${alpha})`;
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.arc(0, 0, 760, angle - 0.075, angle + 0.075);
+            ctx.closePath();
+            ctx.fill();
+          }
+          ctx.restore();
+          ctx.save();
+          ctx.strokeStyle = mood === "workshop" ? "rgba(224, 179, 84, 0.16)" : "rgba(184, 83, 53, 0.22)";
+          for (let r = 135; r <= 615; r += 120) {
+            ctx.lineWidth = r === 135 ? 4 : 2;
+            ctx.beginPath();
+            ctx.arc(cx, cy, r, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+          ctx.strokeStyle = mood === "workshop" ? "rgba(224, 179, 84, 0.12)" : "rgba(91, 58, 36, 0.16)";
+          ctx.lineWidth = 2;
+          for (let i = 0; i < 16; i++) {
+            const a = i / 16 * Math.PI * 2;
+            ctx.beginPath();
+            ctx.moveTo(cx + Math.cos(a) * 54, cy + Math.sin(a) * 54);
+            ctx.lineTo(cx + Math.cos(a) * 680, cy + Math.sin(a) * 680);
+            ctx.stroke();
+          }
+          ctx.fillStyle = mood === "workshop" ? "#e8d8ba" : "#fff9eb";
+          ctx.beginPath();
+          ctx.arc(cx, cy, 54, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = PALETTE.gold;
+          ctx.lineWidth = 5;
+          ctx.stroke();
+          ctx.restore();
+        }
+        drawFrescoPaintings(ctx, w, h, mood) {
+          ctx.save();
+          const alpha = mood === "workshop" ? 0.45 : 0.72;
+          ctx.globalAlpha = alpha;
+          const lunettes = [
+            { x: 250, y: 215, color: PALETTE.lapis, accent: PALETTE.gold },
+            { x: w - 250, y: 215, color: PALETTE.terracotta, accent: PALETTE.ochre }
+          ];
+          for (const lun of lunettes) {
+            ctx.fillStyle = lun.color;
+            ctx.beginPath();
+            ctx.arc(lun.x, lun.y, 74, Math.PI, 0);
+            ctx.closePath();
+            ctx.fill();
+            ctx.strokeStyle = PALETTE.gold;
+            ctx.lineWidth = 3;
+            ctx.stroke();
+            ctx.strokeStyle = lun.accent;
+            ctx.lineWidth = 1.8;
+            ctx.beginPath();
+            ctx.arc(lun.x, lun.y - 28, 22, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(lun.x - 36, lun.y - 28);
+            ctx.lineTo(lun.x + 36, lun.y - 28);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+        drawMosaicFrieze(ctx, w, h) {
+          ctx.save();
+          const y = 260;
+          const tileSize = 18;
+          ctx.fillStyle = "rgba(91, 58, 36, 0.22)";
+          ctx.fillRect(0, y, w, tileSize);
+          for (let x = 0; x < w; x += tileSize * 2) {
+            ctx.fillStyle = x / (tileSize * 2) % 2 === 0 ? "rgba(224, 179, 84, 0.45)" : "rgba(44, 83, 122, 0.4)";
+            ctx.beginPath();
+            ctx.moveTo(x + tileSize, y + 2);
+            ctx.lineTo(x + tileSize * 2 - 2, y + tileSize / 2);
+            ctx.lineTo(x + tileSize, y + tileSize - 2);
+            ctx.lineTo(x + 2, y + tileSize / 2);
+            ctx.closePath();
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+        drawStoneColumns(ctx, w, h) {
+          const colPositions = [42, w - 92];
+          ctx.save();
+          for (const x of colPositions) {
+            const colW = 50;
+            const colTop = 50;
+            const colH = h - 105;
+            const grad = ctx.createLinearGradient(x, 0, x + colW, 0);
+            grad.addColorStop(0, "#b9a586");
+            grad.addColorStop(0.45, "#e8dcc6");
+            grad.addColorStop(1, "#9e896b");
+            ctx.fillStyle = grad;
+            ctx.fillRect(x, colTop, colW, colH);
+            ctx.strokeStyle = "rgba(91, 58, 36, 0.25)";
+            ctx.lineWidth = 1.5;
+            for (let fx = x + 10; fx < x + colW; fx += 10) {
+              ctx.beginPath();
+              ctx.moveTo(fx, colTop + 16);
+              ctx.lineTo(fx, colTop + colH - 16);
+              ctx.stroke();
+            }
+            ctx.fillStyle = "#d4c1a1";
+            ctx.strokeStyle = PALETTE.woodDark;
+            ctx.lineWidth = 2;
+            drawRoundedRect(ctx, x - 8, colTop - 8, colW + 16, 20, 4);
+            ctx.fill();
+            ctx.stroke();
+            drawRoundedRect(ctx, x - 8, colTop + colH - 12, colW + 16, 20, 4);
+            ctx.fill();
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+        drawCalculationBoards(ctx, w, h) {
+          ctx.save();
+          const bx = 112;
+          const by = 320;
+          ctx.fillStyle = "#3b3733";
+          drawRoundedRect(ctx, bx, by, 108, 130, 6);
+          ctx.fill();
+          ctx.strokeStyle = PALETTE.wood;
+          ctx.lineWidth = 4;
+          ctx.stroke();
+          ctx.strokeStyle = "rgba(242, 230, 208, 0.55)";
+          ctx.lineWidth = 1.5;
+          for (let r = 1; r <= 3; r++) {
+            ctx.beginPath();
+            ctx.moveTo(bx + 14, by + 26 * r);
+            ctx.lineTo(bx + 94, by + 26 * r);
+            ctx.stroke();
+          }
+          ctx.fillStyle = "rgba(242, 230, 208, 0.75)";
+          ctx.font = "13px Georgia, serif";
+          ctx.textAlign = "center";
+          ctx.fillText("I  V  X  L", bx + 54, by + 20);
+          ctx.fillText("C  D  M", bx + 54, by + 46);
+          ctx.fillText("3 : 4 : 5", bx + 54, by + 98);
+          ctx.restore();
+        }
+        drawWoodenScaffolding(ctx, w, h, collapsing = false) {
+          ctx.save();
+          const sx = w - 215;
+          const sy = 285;
+          const sw = 110;
+          const sh = 350;
+          if (collapsing) {
+            const sway = Math.sin(this.elapsed * 5.5) * 0.025;
+            ctx.translate(sx + sw / 2, sy + sh);
+            ctx.rotate(sway);
+            ctx.translate(-(sx + sw / 2), -(sy + sh));
+          }
+          ctx.strokeStyle = PALETTE.wood;
+          ctx.lineWidth = 6;
+          ctx.beginPath();
+          ctx.moveTo(sx, sy);
+          ctx.lineTo(sx, sy + sh);
+          ctx.moveTo(sx + sw, sy);
+          ctx.lineTo(sx + sw, sy + sh);
+          ctx.stroke();
+          ctx.fillStyle = "#734b2f";
+          for (const py of [sy + 40, sy + 165, sy + 285]) {
+            ctx.fillRect(sx - 8, py, sw + 16, 10);
+          }
+          ctx.lineWidth = 3;
+          ctx.strokeStyle = "rgba(91, 58, 36, 0.75)";
+          ctx.beginPath();
+          ctx.moveTo(sx, sy + 45);
+          ctx.lineTo(sx + sw, sy + 165);
+          ctx.moveTo(sx + sw, sy + 45);
+          ctx.lineTo(sx, sy + 165);
+          ctx.stroke();
+          ctx.restore();
+        }
+        drawWaterChannel(ctx, w, h) {
+          ctx.save();
+          const cy = h - 38;
+          ctx.fillStyle = "#8f7d65";
+          ctx.fillRect(0, cy - 6, w, 44);
+          ctx.fillStyle = "#2d5c73";
+          ctx.fillRect(0, cy, w, 26);
+          ctx.strokeStyle = "rgba(220, 240, 250, 0.35)";
+          ctx.lineWidth = 2;
+          for (let x = 20; x < w; x += 90) {
+            const offset = Math.sin(this.elapsed * 2.2 + x * 0.05) * 8;
+            ctx.beginPath();
+            ctx.moveTo(x + offset, cy + 12);
+            ctx.lineTo(x + 36 + offset, cy + 12);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+        drawMotes(ctx) {
+          ctx.save();
+          for (const m of this.motes) {
+            const a = 0.22 + 0.18 * Math.sin(this.elapsed * 2 + m.phase);
+            ctx.fillStyle = `rgba(224, 179, 84, ${a})`;
+            ctx.beginPath();
+            ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+        drawFallingPlaster(ctx, w, h) {
+          ctx.save();
+          ctx.fillStyle = "rgba(242, 230, 208, 0.75)";
+          for (const d of this.debris) {
+            ctx.fillRect(d.x, d.y, d.size, d.size * 1.4);
+          }
+          const warnAlpha = 0.08 + 0.07 * Math.sin(this.elapsed * 6);
+          ctx.strokeStyle = `rgba(184, 83, 53, ${warnAlpha * 3})`;
+          ctx.lineWidth = 14;
+          ctx.strokeRect(7, 7, w - 14, h - 14);
+          ctx.restore();
+        }
+      };
+
+      // fresco/src/states/Screen.js
+      var Screen = class {
+        constructor(game2) {
+          this.game = game2;
+          this.buttons = [];
+        }
+        button(x, y, w, h, label, onClick, variant = "primary", disabled = false) {
+          const b = new Button({
+            x,
+            y,
+            w,
+            h,
+            label,
+            variant,
+            disabled,
+            onClick: () => {
+              this.game.audio.playButtonClick();
+              onClick();
+            }
+          });
+          this.buttons.push(b);
+          return b;
+        }
+        handleButtons(event) {
+          for (const b of [...this.buttons]) {
+            if (b.handleInput(event)) return true;
+          }
+          return false;
+        }
+        renderButtons(ctx) {
+          for (const b of this.buttons) b.render(ctx);
+        }
+        panel(ctx, x, y, w, h) {
+          ctx.save();
+          ctx.fillStyle = "rgba(43, 33, 24, 0.25)";
+          drawRoundedRect(ctx, x + 4, y + 8, w, h, 16);
+          ctx.fill();
+          ctx.fillStyle = "rgba(242, 230, 208, 0.97)";
+          drawRoundedRect(ctx, x, y, w, h, 16);
+          ctx.fill();
+          ctx.strokeStyle = PALETTE.wood;
+          ctx.lineWidth = 4;
+          ctx.stroke();
+          ctx.restore();
+        }
+        text(ctx, str, x, y, { size = 20, color = PALETTE.ink, align = "center", bold = false, italic = false } = {}) {
+          ctx.save();
+          ctx.fillStyle = color;
+          ctx.font = `${italic ? "italic " : ""}${bold ? "bold " : ""}${size}px Georgia, serif`;
+          ctx.textAlign = align;
+          ctx.textBaseline = "middle";
+          ctx.fillText(str, x, y);
+          ctx.restore();
+        }
+      };
+
+      // fresco/src/data/levels.js
+      var LEVELS = [
+        {
+          id: 1,
+          title: "The Apprentice's Chamber",
+          subtitle: "Units & Tens",
+          columns: 2,
+          duration: 180,
+          puzzles: [
+            { prompt: "7", target: 7 },
+            { prompt: "14", target: 14 },
+            { prompt: "28", target: 28 },
+            { prompt: "45", target: 45 }
+          ]
+        },
+        {
+          id: 2,
+          title: "The Architect's Workshop",
+          subtitle: "Hundreds & Tide Currents",
+          columns: 3,
+          duration: 150,
+          tideStrength: 18,
+          tideInterval: 10,
+          plasterDryRate: 1.15,
+          puzzles: [
+            { prompt: "125", target: 125 },
+            { prompt: "304", target: 304 },
+            { prompt: "560", target: 560 },
+            { prompt: "789", target: 789 }
+          ]
+        },
+        {
+          id: 3,
+          title: "The Flooded Dome",
+          subtitle: "4 Columns & Strong Tides",
+          columns: 4,
+          duration: 160,
+          tideStrength: 34,
+          tideInterval: 8,
+          plasterDryRate: 1.25,
+          linkedTracks: true,
+          dryingZones: true,
+          puzzles: [
+            { prompt: "24 + 15", start: 24, target: 39 },
+            { prompt: "130 + 48", start: 130, target: 178 },
+            { prompt: "256 + 144", start: 256, target: 400 },
+            { prompt: "415 + 273", start: 415, target: 688 }
+          ]
+        },
+        {
+          id: 4,
+          title: "The Crumbling Vault",
+          subtitle: "5 Columns & Collapsing Scaffold",
+          columns: 5,
+          duration: 180,
+          tideStrength: 44,
+          tideInterval: 6,
+          plasterDryRate: 1.65,
+          linkedTracks: true,
+          restrictedPeg: true,
+          collapsingScaffold: true,
+          dryingZones: true,
+          tideWindows: true,
+          puzzles: [
+            { prompt: "12,450 - 2,130", start: 12450, target: 10320 },
+            { prompt: "25,400 - 11,125", start: 25400, target: 14275 },
+            { prompt: "34,712 - 12,348", start: 34712, target: 22364 },
+            { prompt: "45,905 - 14,467", start: 45905, target: 31438 }
+          ]
+        },
+        {
+          id: 5,
+          title: "The Final Master Ledger",
+          subtitle: "6 Columns & Final Ledger",
+          columns: 6,
+          duration: 210,
+          tideStrength: 56,
+          tideInterval: 4,
+          plasterDryRate: 1.9,
+          linkedTracks: true,
+          restrictedPeg: true,
+          collapsingScaffold: true,
+          dryingZones: true,
+          tideWindows: true,
+          puzzles: [
+            { prompt: "(124,500 + 25,500) - 10,000", start: 124500, target: 14e4 },
+            { prompt: "250,400 - 115,200", start: 250400, target: 135200 },
+            { prompt: "345,678", target: 345678 },
+            { prompt: "512,340 + 111,110", start: 512340, target: 623450, sequence: true }
+          ]
+        }
+      ];
+      function getLevelById(id) {
+        return LEVELS.find((lvl) => lvl.id === id) || LEVELS[0];
+      }
+
+      // fresco/src/states/MenuState.js
+      var HELP = [
+        "Each row is one digit. The lapis tile is worth 5, each terracotta tile is worth 1.",
+        "A tile counts only when it rests against the wooden bar in the middle.",
+        "Badges on the right show: your digit / target digit.  ✓ balanced  ▲ too high  ▼ too low.",
+        "When the total is right, press SPACE (or Confirm) to set the plaster.",
+        "",
+        "Mouse: click to select, drag to slide, release to place.",
+        "Keys: ↑ ↓ choose row,  A D choose tile,  ← → move the tile.",
+        "SPACE confirm    H hint    ESC pause    R restart level    M mute",
+        "",
+        "Tides pull sliding tiles. Drying plaster (amber) makes them stick.",
+        "From Level 3, a 5 tile also shifts one 1 tile in the row below: work top to bottom.",
+        "Levels 4 and 5 peg one lane at a time. Wait for it to move on."
+      ];
+      var MenuState = class extends Screen {
+        constructor(game2, dome2) {
+          super(game2);
+          this.dome = dome2;
+        }
+        enter({ page = "main" } = {}) {
+          this.show(page);
+        }
+        show(page) {
+          this.page = page;
+          this.confirmReset = false;
+          this.build();
+        }
+        build() {
+          const g = this.game;
+          const p = g.progress;
+          this.buttons = [];
+          if (this.page === "main") {
+            const items = [
+              ["Play", () => {
+                if (!p.completedLevels.length) g.changeState("story", { kind: "intro" });
+                else g.changeState("story", { kind: "pre", levelId: p.unlockedLevel });
+              }],
+              ["Level Selection", () => this.show("levels")],
+              ["Instructions", () => this.show("help")],
+              ["Settings", () => this.show("settings")],
+              ["Exit", () => this.show("exit")]
+            ];
+            items.forEach(([label, fn], i) => this.button(490, 270 + i * 68, 300, 52, label, fn, i ? "ghost" : "primary"));
+            return;
+          }
+          if (this.page === "exit") {
+            this.button(490, 450, 300, 52, "Return to Menu", () => this.show("main"));
+            return;
+          }
+          if (this.page === "levels") {
+            LEVELS.forEach((lvl, i) => {
+              const locked = lvl.id > p.unlockedLevel;
+              this.button(
+                280,
+                180 + i * 76,
+                460,
+                56,
+                `${lvl.id}. ${lvl.title}`,
+                () => g.changeState("story", { kind: "pre", levelId: lvl.id }),
+                "ghost",
+                locked
+              );
+            });
+            this.button(880, 56, 220, 46, "Replay Intro", () => g.changeState("story", { kind: "intro" }), "secondary");
+          }
+          if (this.page === "settings") {
+            const a = g.audio;
+            this.button(440, 230, 400, 56, `Music: ${a.musicOn ? "On" : "Off"}`, () => {
+              a.musicOn = !a.musicOn;
+              this.build();
+            }, "ghost");
+            this.button(440, 306, 400, 56, `All sound: ${a.muted ? "Off" : "On"}`, () => {
+              a.toggleMute();
+              this.build();
+            }, "ghost");
+            this.button(440, 382, 400, 56, this.confirmReset ? "Click again to erase" : "Reset progress", () => {
+              if (this.confirmReset) g.resetProgress();
+              this.confirmReset = !this.confirmReset;
+              this.build();
+            });
+          }
+          this.button(540, 625, 200, 48, "← Back", () => this.show("main"), "secondary");
+        }
+        update(dt) {
+          this.dome.update(dt);
+        }
+        handleInput(event) {
+          if (event.type === "keydown" && event.key === "Escape") this.show("main");
+          this.handleButtons(event);
+        }
+        render(ctx) {
+          this.dome.render(ctx, 1280, 720);
+          const p = this.game.progress;
+          if (this.page === "main") {
+            this.panel(ctx, 320, 62, 640, 164);
+            this.text(ctx, "Fresco Abacus", 640, 122, { size: 62, bold: true, color: PALETTE.terracottaDark });
+            this.text(ctx, "Restore the five chambers before the royal ledger locks", 640, 188, { size: 20, italic: true });
+          } else if (this.page === "levels") {
+            this.panel(ctx, 250, 40, 880, 560);
+            this.text(ctx, "Choose a Chamber", 560, 100, { size: 36, bold: true });
+            LEVELS.forEach((lvl, i) => {
+              const y = 208 + i * 76;
+              const s = p.stars[lvl.id] || 0;
+              const locked = lvl.id > p.unlockedLevel;
+              this.text(ctx, locked ? "Sealed" : "★".repeat(s) + "☆".repeat(3 - s), 850, y, { size: 28, color: locked ? PALETTE.inkMuted : "#9a6b12" });
+              this.text(ctx, locked ? "" : `${p.scores[lvl.id] || 0} pts`, 1020, y, { size: 18 });
+            });
+          } else if (this.page === "help") {
+            this.panel(ctx, 190, 50, 900, 550);
+            this.text(ctx, "How to Reckon", 640, 100, { size: 34, bold: true });
+            HELP.forEach((line, i) => this.text(ctx, line, 640, 155 + i * 36, { size: 19 }));
+          } else if (this.page === "settings") {
+            this.panel(ctx, 340, 100, 600, 380);
+            this.text(ctx, "Settings", 640, 165, { size: 36, bold: true });
+          } else {
+            this.panel(ctx, 340, 200, 600, 340);
+            this.text(ctx, "Arrivederci, Leonardo", 640, 280, { size: 36, bold: true });
+            this.text(ctx, "Your progress is saved. You may close this tab.", 640, 360, { size: 20 });
+          }
+          this.renderButtons(ctx);
+        }
+      };
+
+      // fresco/src/story/DialogueSystem.js
+      var DialogueSystem = class {
+        constructor(game2, { lines = [], onComplete = null } = {}) {
+          this.game = game2;
+          this.lines = lines;
+          this.onComplete = onComplete;
+          this.index = 0;
+          this.charIndex = 0;
+          this.elapsed = 0;
+          this.charsPerSecond = 52;
+          this.skipButton = new Button({
+            x: game2.virtualWidth - 180,
+            y: 36,
+            w: 130,
+            h: 42,
+            label: "Skip →",
+            variant: "ghost",
+            onClick: () => {
+              this.game.audio.playBeadClack(0.95);
+              this.finish();
+            }
+          });
+        }
+        get currentLine() {
+          return this.lines[this.index] || null;
+        }
+        get isLineComplete() {
+          const line = this.currentLine;
+          return !line || this.charIndex >= line.text.length;
+        }
+        finish() {
+          if (this.onComplete) {
+            this.onComplete();
+          }
+        }
+        advance() {
+          const line = this.currentLine;
+          if (!line) {
+            this.finish();
+            return;
+          }
+          if (!this.isLineComplete) {
+            this.charIndex = line.text.length;
+            return;
+          }
+          this.game.audio.playBeadClack(1.05);
+          if (this.index + 1 < this.lines.length) {
+            this.index += 1;
+            this.charIndex = 0;
+          } else {
+            this.finish();
+          }
+        }
+        update(dt) {
+          this.elapsed += dt;
+          const line = this.currentLine;
+          if (line && this.charIndex < line.text.length) {
+            this.charIndex = Math.min(line.text.length, this.charIndex + dt * this.charsPerSecond);
+          }
+        }
+        handleInput(event) {
+          if (this.skipButton.handleInput(event)) return true;
+          if (event.type === "pointerdown") {
+            this.advance();
+            return true;
+          }
+          if (event.type === "keydown") {
+            if (event.key === "Enter" || event.key === " ") {
+              this.advance();
+              return true;
+            }
+            if (event.key === "Escape") {
+              this.finish();
+              return true;
+            }
+          }
+          return false;
+        }
+        drawPortrait(ctx, x, y, speakerId, isActive) {
+          const isAurelio = speakerId === "aurelio";
+          const name = isAurelio ? "Master Aurelio" : "Leonardo";
+          const role = isAurelio ? "Fresco Master" : "Apprentice";
+          const robeColor = isAurelio ? PALETTE.terracotta : PALETTE.lapis;
+          const hairColor = isAurelio ? "#d8d2c7" : "#4a3222";
+          ctx.save();
+          ctx.globalAlpha = isActive ? 1 : 0.45;
+          const bob = isActive ? Math.sin(this.elapsed * 2.4) * 3 : 0;
+          ctx.translate(x, y + bob);
+          ctx.fillStyle = robeColor;
+          ctx.beginPath();
+          ctx.moveTo(-54, 110);
+          ctx.quadraticCurveTo(-46, 18, 0, 14);
+          ctx.quadraticCurveTo(46, 18, 54, 110);
+          ctx.closePath();
+          ctx.fill();
+          ctx.strokeStyle = PALETTE.woodDark;
+          ctx.lineWidth = 2.5;
+          ctx.stroke();
+          ctx.fillStyle = "#e7c19e";
+          ctx.beginPath();
+          ctx.arc(0, -18, 32, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = hairColor;
+          ctx.beginPath();
+          ctx.arc(0, -24, 33, Math.PI * 1.05, Math.PI * 1.95);
+          ctx.fill();
+          if (isAurelio) {
+            ctx.beginPath();
+            ctx.moveTo(-20, -6);
+            ctx.quadraticCurveTo(0, 34, 20, -6);
+            ctx.closePath();
+            ctx.fill();
+          }
+          ctx.fillStyle = "#fff8ec";
+          drawRoundedRect(ctx, -76, 120, 152, 38, 10);
+          ctx.fill();
+          ctx.strokeStyle = isActive ? PALETTE.gold : PALETTE.wood;
+          ctx.lineWidth = isActive ? 2.5 : 1.5;
+          ctx.stroke();
+          ctx.fillStyle = PALETTE.ink;
+          ctx.font = "bold 15px Georgia, serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(name, 0, 133);
+          ctx.fillStyle = PALETTE.inkMuted;
+          ctx.font = "italic 12px Georgia, serif";
+          ctx.fillText(role, 0, 149);
+          ctx.restore();
+        }
+        render(ctx) {
+          const { virtualWidth: w, virtualHeight: h } = this.game;
+          const line = this.currentLine;
+          if (!line) return;
+          this.drawPortrait(ctx, 270, 310, "leonardo", line.speaker === "leonardo");
+          this.drawPortrait(ctx, w - 270, 310, "aurelio", line.speaker === "aurelio");
+          ctx.save();
+          ctx.fillStyle = PALETTE.plaster;
+          drawRoundedRect(ctx, 90, h - 210, w - 180, 170, 16);
+          ctx.fill();
+          ctx.strokeStyle = PALETTE.wood;
+          ctx.lineWidth = 4;
+          ctx.stroke();
+          const speakerLabel = line.speaker === "aurelio" ? "Master Aurelio" : line.speaker === "leonardo" ? "Leonardo" : "Narrator";
+          ctx.fillStyle = PALETTE.terracottaDark;
+          ctx.font = "bold 22px Georgia, serif";
+          ctx.textAlign = "left";
+          ctx.textBaseline = "top";
+          ctx.fillText(speakerLabel, 125, h - 188);
+          const visibleText = line.text.slice(0, Math.floor(this.charIndex));
+          ctx.fillStyle = PALETTE.ink;
+          ctx.font = "21px Georgia, serif";
+          this.drawWrappedText(ctx, visibleText, 125, h - 150, w - 250, 30);
+          if (this.isLineComplete) {
+            const pulse = 0.55 + 0.45 * Math.sin(this.elapsed * 5);
+            ctx.fillStyle = `rgba(142, 59, 35, ${pulse})`;
+            ctx.font = "italic 16px Georgia, serif";
+            ctx.textAlign = "right";
+            ctx.fillText("Click or press Space to continue ▸", w - 125, h - 66);
+          }
+          ctx.restore();
+          this.skipButton.render(ctx);
+        }
+        drawWrappedText(ctx, text, x, y, maxWidth, lineHeight) {
+          const words = text.split(" ");
+          let line = "";
+          let curY = y;
+          for (let i = 0; i < words.length; i++) {
+            const testLine = line + words[i] + " ";
+            if (ctx.measureText(testLine).width > maxWidth && i > 0) {
+              ctx.fillText(line, x, curY);
+              line = words[i] + " ";
+              curY += lineHeight;
+            } else {
+              line = testLine;
+            }
+          }
+          ctx.fillText(line, x, curY);
+        }
+      };
+
+      // fresco/src/data/storyData.js
+      var LEVEL_DIALOGUES = {
+        1: {
+          pre: [
+            {
+              speaker: "aurelio",
+              text: "Begin with the simplest proportions, Leonardo: units and tens. Slide the terracotta tiles to the bar for ones, and the lapis tile to the bar for five."
+            },
+            {
+              speaker: "leonardo",
+              text: "Five on one side, ones on the other—like a hand with its thumb! I am ready, Master Aurelio."
+            }
+          ],
+          post: [
+            {
+              speaker: "aurelio",
+              text: "Well reckoned. Your fingers move with certainty. Now you see how every digit has its place."
+            },
+            {
+              speaker: "leonardo",
+              text: "It feels less like counting and more like balancing weights on a scale."
+            }
+          ]
+        },
+        2: {
+          pre: [
+            {
+              speaker: "aurelio",
+              text: "The guild merchants have arrived with pigment orders. We must add a third rod: the Hundreds column."
+            },
+            {
+              speaker: "aurelio",
+              text: "Beware, Leonardo! Alternating ebb and flood currents will tug at your tiles, and the lime plaster is drying faster—reducing your time. Push firmly against the flow."
+            },
+            {
+              speaker: "leonardo",
+              text: "I will steady the tiles against the tide and finish before the plaster sets!"
+            }
+          ],
+          post: [
+            {
+              speaker: "leonardo",
+              text: "Every sack of ultramarine and ochre is accounted for, Master."
+            },
+            {
+              speaker: "aurelio",
+              text: "Good. A true artist never lets his patron’s ledger fall out of balance."
+            }
+          ]
+        },
+        3: {
+          pre: [
+            {
+              speaker: "leonardo",
+              text: "Master Aurelio! Behind the scaffolding, I found an ancient architectural blueprint rolled in oilcloth!"
+            },
+            {
+              speaker: "aurelio",
+              text: "Ah… the original dome measurements! Those proportions were thought lost when the lower chamber flooded."
+            },
+            {
+              speaker: "aurelio",
+              text: "Solve this flooded chamber’s four-column abacus against the rising currents, Leonardo, and the way to Level 4 shall open. Mind the linked rows: each lapis five tile also shifts one tile in the row below. Work from the top down."
+            }
+          ],
+          post: [
+            {
+              speaker: "aurelio",
+              text: "Splendid! You balanced the original dome measurements even as the flooded chamber surged."
+            },
+            {
+              speaker: "leonardo",
+              text: "The blueprint’s proportions are clear now—onward to the fourth chamber!"
+            }
+          ]
+        },
+        4: {
+          pre: [
+            {
+              speaker: "leonardo",
+              text: "Master Aurelio! The timber scaffolding is groaning—plaster is flaking from the upper ribs!"
+            },
+            {
+              speaker: "aurelio",
+              text: "The dome is shifting! Five columns, narrow tracks, and fierce reversing tides—move quickly before the plaster hardens!"
+            }
+          ],
+          post: [
+            {
+              speaker: "leonardo",
+              text: "Borrowing from the hundreds felt like opening a locked chest!"
+            },
+            {
+              speaker: "aurelio",
+              text: "And you unlocked every one. Only one final trial remains."
+            }
+          ]
+        },
+        5: {
+          pre: [
+            {
+              speaker: "aurelio",
+              text: "The dome trembles, Leonardo! This is our final reckoning—five columns, timed tide windows, and every track linked!"
+            },
+            {
+              speaker: "leonardo",
+              text: "I can hear the arches groaning, Master! I will balance the final proportions before the scaffold gives way!"
+            }
+          ],
+          post: [
+            {
+              speaker: "aurelio",
+              text: "Magnificent, Leonardo! You have mastered the Fresco Abacus and the proportions of the dome."
+            },
+            {
+              speaker: "leonardo",
+              text: "Thank you, Master. Now, let us raise the scaffolding and paint the heavens!"
+            }
+          ]
+        }
+      };
+      function getLevelDialogue(levelId, phase) {
+        const entry = LEVEL_DIALOGUES[levelId];
+        if (!entry) return [];
+        return entry[phase] || [];
+      }
+      var INTRO_DIALOGUE = [
+        { speaker: "narrator", text: "Beneath a great marble dome, five sealed chambers hold the calculations that keep it standing. The royal restoration ledger will not wait forever." },
+        { speaker: "aurelio", text: "Leonardo, the great dome is beginning to collapse. Its original calculations are hidden inside these five chambers." },
+        { speaker: "leonardo", text: "How can I restore the structure, Master?" },
+        { speaker: "aurelio", text: "Move the mosaic stones, balance every column and respect the changing tides. One incorrect calculation could seal the chamber forever." },
+        { speaker: "leonardo", text: "I will restore the dome, no matter how difficult the challenge becomes." }
+      ];
+      var ENDING_DIALOGUE = [
+        { speaker: "narrator", text: "The last node clicks into place. Cracks close across the vault, and light pours once more through the oculus." },
+        { speaker: "leonardo", text: "Thank you, Master Aurelio. Without your teaching the dome would be dust." },
+        { speaker: "aurelio", text: "I showed you the stones, Leonardo. You found the balance. Today you are no longer my apprentice—you are an architect." }
+      ];
+
+      // fresco/src/states/StoryState.js
+      var StoryState = class {
+        constructor(game2, dome2) {
+          this.game = game2;
+          this.dome = dome2;
+        }
+        enter({ kind, levelId = 1 }) {
+          const g = this.game;
+          this.kind = kind;
+          let lines = getLevelDialogue(levelId, kind);
+          let next = () => g.changeState("chamber", { levelId });
+          if (kind === "intro") {
+            lines = INTRO_DIALOGUE;
+            next = () => g.changeState("story", { kind: "pre", levelId: 1 });
+          } else if (kind === "post") {
+            next = () => {
+              if (levelId >= LEVELS.length) g.changeState("story", { kind: "ending" });
+              else g.changeState("story", { kind: "pre", levelId: getLevelById(levelId + 1).id });
+            };
+          } else if (kind === "ending") {
+            lines = ENDING_DIALOGUE;
+            next = () => g.changeState("ending");
+          }
+          this.dialogue = new DialogueSystem(g, { lines, onComplete: next });
+        }
+        update(dt) {
+          this.dome.update(dt);
+          this.dialogue.update(dt);
+        }
+        handleInput(event) {
+          this.dialogue.handleInput(event);
+        }
+        render(ctx) {
+          const mood = this.kind === "ending" || this.kind === "intro" ? "bright" : "workshop";
+          this.dome.render(ctx, 1280, 720, { mood, collapsingScaffold: this.kind === "intro" });
+          this.dialogue.render(ctx);
+        }
+      };
+
+      // fresco/src/entities/Leonardo.js
+      var Leonardo = class {
+        constructor({ x = 220, y = 615, bounds = { minX: 110, maxX: 1170, minY: 585, maxY: 650 } } = {}) {
+          this.x = x;
+          this.y = y;
+          this.bounds = bounds;
+          this.speed = 240;
+          this.facing = 1;
+          this.target = null;
+          this.keys = { left: false, right: false, up: false, down: false };
+          this.walkPhase = 0;
+          this.idlePhase = 0;
+          this.isMoving = false;
+        }
+        setTarget(x, y) {
+          this.target = {
+            x: Math.max(this.bounds.minX, Math.min(this.bounds.maxX, x)),
+            y: Math.max(this.bounds.minY, Math.min(this.bounds.maxY, y))
+          };
+        }
+        handleKey(code, isDown) {
+          if (code === "ArrowLeft" || code === "KeyA") this.keys.left = isDown;
+          if (code === "ArrowRight" || code === "KeyD") this.keys.right = isDown;
+          if (code === "ArrowUp" || code === "KeyW") this.keys.up = isDown;
+          if (code === "ArrowDown" || code === "KeyS") this.keys.down = isDown;
+          if (isDown && (this.keys.left || this.keys.right || this.keys.up || this.keys.down)) {
+            this.target = null;
+          }
+        }
+        update(dt) {
+          let dx = 0;
+          let dy = 0;
+          if (this.keys.left) dx -= 1;
+          if (this.keys.right) dx += 1;
+          if (this.keys.up) dy -= 1;
+          if (this.keys.down) dy += 1;
+          if (dx !== 0 || dy !== 0) {
+            const len = Math.hypot(dx, dy);
+            dx /= len;
+            dy /= len;
+            this.x += dx * this.speed * dt;
+            this.y += dy * this.speed * dt;
+            if (dx !== 0) this.facing = dx > 0 ? 1 : -1;
+            this.isMoving = true;
+          } else if (this.target) {
+            const tx = this.target.x - this.x;
+            const ty = this.target.y - this.y;
+            const dist = Math.hypot(tx, ty);
+            if (dist < 6) {
+              this.target = null;
+              this.isMoving = false;
+            } else {
+              this.x += tx / dist * this.speed * dt;
+              this.y += ty / dist * this.speed * dt;
+              if (Math.abs(tx) > 2) this.facing = tx > 0 ? 1 : -1;
+              this.isMoving = true;
+            }
+          } else {
+            this.isMoving = false;
+          }
+          this.x = Math.max(this.bounds.minX, Math.min(this.bounds.maxX, this.x));
+          this.y = Math.max(this.bounds.minY, Math.min(this.bounds.maxY, this.y));
+          if (this.isMoving) {
+            this.walkPhase += dt * 11;
+          } else {
+            this.idlePhase += dt * 2.5;
+          }
+        }
+        render(ctx) {
+          ctx.save();
+          const bob = this.isMoving ? Math.abs(Math.sin(this.walkPhase)) * -5 : Math.sin(this.idlePhase) * 1.5;
+          const stride = this.isMoving ? Math.sin(this.walkPhase) * 9 : 0;
+          ctx.translate(this.x, this.y + bob);
+          ctx.fillStyle = "rgba(43, 33, 24, 0.28)";
+          ctx.beginPath();
+          ctx.ellipse(0, 12 - bob, 22, 7, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.scale(this.facing, 1);
+          ctx.strokeStyle = PALETTE.woodDark;
+          ctx.lineWidth = 5;
+          ctx.lineCap = "round";
+          ctx.beginPath();
+          ctx.moveTo(-6, -8);
+          ctx.lineTo(-6 - stride * 0.6, 10);
+          ctx.moveTo(6, -8);
+          ctx.lineTo(6 + stride * 0.6, 10);
+          ctx.stroke();
+          ctx.fillStyle = PALETTE.lapis;
+          ctx.beginPath();
+          ctx.moveTo(-18, -6);
+          ctx.quadraticCurveTo(-15, -42, 0, -44);
+          ctx.quadraticCurveTo(15, -42, 18, -6);
+          ctx.closePath();
+          ctx.fill();
+          ctx.strokeStyle = PALETTE.woodDark;
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          ctx.strokeStyle = PALETTE.lapisLight;
+          ctx.lineWidth = 6;
+          ctx.beginPath();
+          ctx.moveTo(2, -36);
+          ctx.lineTo(8 + stride * 0.7, -16);
+          ctx.stroke();
+          ctx.fillStyle = "#e7c19e";
+          ctx.beginPath();
+          ctx.arc(0, -56, 14, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = PALETTE.woodDark;
+          ctx.lineWidth = 1.8;
+          ctx.stroke();
+          ctx.fillStyle = "#4a3222";
+          ctx.beginPath();
+          ctx.arc(-1, -59, 14.5, Math.PI * 0.95, Math.PI * 2.05);
+          ctx.fill();
+          ctx.restore();
+        }
+      };
+      function drawInteractionIndicator(ctx, x, y, label, elapsed) {
+        ctx.save();
+        const pulse = Math.sin(elapsed * 4) * 3;
+        const w = 136;
+        const h = 30;
+        ctx.fillStyle = "rgba(255, 248, 236, 0.94)";
+        drawRoundedRect(ctx, x - w / 2, y + pulse - h / 2, w, h, 8);
+        ctx.fill();
+        ctx.strokeStyle = PALETTE.gold;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.fillStyle = PALETTE.terracottaDark;
+        ctx.font = "bold 13px Georgia, serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(label, x, y + pulse + 1);
+        ctx.restore();
+      }
+
+      // fresco/src/states/ChamberState.js
+      var ADVICE = {
+        1: "Seven is one five and two ones. Always think in fives first.",
+        2: "When the water turns, push against it, or wait for it to turn again.",
+        3: "Linked rows move together. Balance the highest row first, then work down.",
+        4: "The board begins with the larger number. Take the smaller one away. A brass peg seals one lane at a time.",
+        5: "For the last ledger the seals open one row at a time, from the greatest place downward."
+      };
+      var ChamberState = class extends Screen {
+        constructor(game2, dome2) {
+          super(game2);
+          this.dome = dome2;
+        }
+        enter({ levelId }) {
+          this.level = getLevelById(levelId);
+          this.hero = new Leonardo({ x: 200, y: 620 });
+          this.elapsed = 0;
+          this.message = "Walk with WASD / arrow keys or click the floor. Press E beside an object.";
+          this.pending = null;
+          this.spots = [
+            { x: 640, y: 590, label: "E · Solve abacus", act: () => this.game.changeState("play", { levelId }) },
+            {
+              x: 930, y: 600, label: "E · Ask Aurelio", act: () => {
+                this.message = `Aurelio: "${ADVICE[levelId]}"`;
+              }
+            },
+            {
+              x: 380, y: 600, label: "E · Blueprint", act: () => {
+                this.message = `Blueprint: ${levelId - 1} of 5 sections restored. This chamber holds section ${levelId}.`;
+              }
+            }
+          ];
+          this.buttons = [];
+          this.button(1050, 40, 180, 44, "Menu", () => this.game.changeState("menu"), "ghost");
+          this.button(50, 40, 250, 44, "Go to abacus →", () => this.game.changeState("play", { levelId }), "secondary");
+        }
+        nearest() {
+          return this.spots.find((s) => Math.hypot(this.hero.x - s.x, this.hero.y - s.y) < 90) || null;
+        }
+        update(dt) {
+          this.elapsed += dt;
+          this.dome.update(dt);
+          this.hero.update(dt);
+          if (this.pending && !this.hero.target && !this.hero.isMoving) {
+            if (this.nearest() === this.pending) this.pending.act();
+            this.pending = null;
+          }
+        }
+        handleInput(event) {
+          if (this.handleButtons(event)) return;
+          if (event.type === "keydown" || event.type === "keyup") {
+            this.hero.handleKey(event.code, event.type === "keydown");
+            if (event.type === "keydown" && (event.code === "KeyE" || event.key === "Enter")) this.nearest()?.act();
+            if (event.type === "keydown" && event.key === "Escape") this.game.changeState("menu");
+          }
+          if (event.type === "pointerdown") {
+            const spot = this.spots.find((s) => Math.abs(event.x - s.x) < 60 && event.y > s.y - 150 && event.y < s.y + 30);
+            this.pending = spot || null;
+            this.hero.setTarget(spot ? spot.x - 55 : event.x, spot ? spot.y + 15 : event.y);
+          }
+        }
+        render(ctx) {
+          this.dome.render(ctx, 1280, 720, { mood: "workshop", collapsingScaffold: this.level.id >= 4 });
+          this.panel(ctx, 340, 30, 600, 90);
+          this.text(ctx, `Chamber ${this.level.id}: ${this.level.title}`, 640, 62, { size: 26, bold: true });
+          this.text(ctx, this.level.subtitle, 640, 97, { size: 17, italic: true });
+          ctx.fillStyle = "#7d6448";
+          ctx.fillRect(90, 575, 1100, 90);
+          ctx.fillStyle = PALETTE.wood;
+          drawRoundedRect(ctx, 580, 505, 120, 80, 8);
+          ctx.fill();
+          for (let r = 0; r < 4; r++) {
+            for (let i = 0; i < 4; i++) {
+              ctx.fillStyle = i ? PALETTE.terracotta : PALETTE.lapis;
+              ctx.fillRect(590 + i * 26, 514 + r * 17, 22, 12);
+            }
+          }
+          ctx.fillStyle = PALETTE.plaster;
+          ctx.fillRect(345, 540, 70, 46);
+          ctx.strokeStyle = PALETTE.lapis;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(380, 578, 26, Math.PI, 0);
+          ctx.stroke();
+          ctx.fillStyle = PALETTE.terracotta;
+          ctx.beginPath();
+          ctx.moveTo(905, 605);
+          ctx.quadraticCurveTo(930, 525, 955, 605);
+          ctx.fill();
+          ctx.fillStyle = "#e7c19e";
+          ctx.beginPath();
+          ctx.arc(930, 545, 15, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#d8d2c7";
+          ctx.beginPath();
+          ctx.moveTo(918, 550);
+          ctx.lineTo(930, 578);
+          ctx.lineTo(942, 550);
+          ctx.fill();
+          this.hero.render(ctx);
+          const near = this.nearest();
+          if (near) drawInteractionIndicator(ctx, near.x, near.y - 135, near.label, this.elapsed);
+          this.panel(ctx, 90, 135, 1100, 56);
+          ctx.save();
+          ctx.font = "18px Georgia, serif";
+          const size = ctx.measureText(this.message).width > 1060 ? 15 : 18;
+          ctx.restore();
+          this.text(ctx, this.message, 640, 164, { size });
+          this.renderButtons(ctx);
+        }
+      };
+
+      // fresco/src/puzzle/MosaicAbacus.js
+      var ROW_LABELS = ["Ones", "Tens", "Hundreds", "Thousands", "Ten-Thousands", "Hundred-Thousands"];
+      var clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+      var MosaicAbacus = class {
+        constructor(rows = 3, bounds = { x: 197, y: 128, w: 886, h: 442 }, options = {}) {
+          this.rows = rows;
+          this.bounds = bounds;
+          this.linkedTracks = Boolean(options.linkedTracks);
+          this.restrictedPeg = Boolean(options.restrictedPeg);
+          this.dryingZones = Boolean(options.dryingZones);
+          this.tileW = 54;
+          this.gap = 4;
+          this.step = this.tileW + this.gap;
+          this.five = { lo: bounds.x + 150, hi: bounds.x + 354 };
+          this.bar = { x: bounds.x + 354, w: 18 };
+          this.ones = { lo: bounds.x + 372, hi: bounds.x + 750 };
+          this.badgeX = bounds.x + 770;
+          this.tideForce = 0;
+          this.onSettle = null;
+          this.reset(rows);
+        }
+        reset(rows = this.rows) {
+          this.rows = rows;
+          this.drag = null;
+          this.peg = null;
+          this.locked = /* @__PURE__ */ new Set();
+          this.selected = { row: 0, slot: 1 };
+          const spacing = (this.bounds.h - 20) / rows;
+          this.tileH = Math.min(46, Math.floor(spacing * 0.72));
+          this.tracks = Array.from({ length: rows }, (_, r) => {
+            const power = 10 ** (rows - 1 - r);
+            const tiles = [5, 1, 1, 1, 1].map((value, slot) => ({
+              row: r,
+              slot,
+              value,
+              unitValue: value * power,
+              lane: slot === 0 ? 0 : 1,
+              idx: slot === 0 ? 0 : slot - 1,
+              x: 0,
+              vx: 0,
+              active: false,
+              sliding: false
+            }));
+            for (const t of tiles) t.x = this.restX(t, false);
+            return {
+              row: r,
+              label: ROW_LABELS[rows - 1 - r] || `10^${rows - 1 - r}`,
+              power,
+              cy: this.bounds.y + 10 + spacing * (r + 0.5),
+              tiles
+            };
+          });
+        }
+        restX(tile, active) {
+          if (tile.lane === 0) return active ? this.five.hi - this.tileW - 3 : this.five.lo;
+          return active ? this.ones.lo + 3 + tile.idx * this.step : this.ones.hi - this.tileW - (3 - tile.idx) * this.step;
+        }
+        travel(tile) {
+          const a = this.restX(tile, true);
+          const b = this.restX(tile, false);
+          return { min: Math.min(a, b), max: Math.max(a, b) };
+        }
+        digit(row) {
+          return this.tracks[row].tiles.reduce((s, t) => t.active ? s + t.value : s, 0);
+        }
+        getTotalValue() {
+          return this.tracks.reduce((s, tr) => s + this.digit(tr.row) * tr.power, 0);
+        }
+        /** Set the whole board to a number without physics (used to preload sums). */
+        setValue(value) {
+          for (const track of this.tracks) {
+            const d = Math.floor(value / track.power) % 10;
+            for (const t of track.tiles) {
+              t.active = t.lane === 0 ? d >= 5 : t.idx < d % 5;
+              t.x = this.restX(t, t.active);
+              t.vx = 0;
+              t.sliding = false;
+            }
+          }
+          this.drag = null;
+        }
+        isBlocked(row, lane) {
+          return this.locked.has(row) || this.peg && this.peg.row === row && this.peg.lane === lane;
+        }
+        inDryZone(tile) {
+          if (!this.dryingZones) return false;
+          const z = this.dryZone(tile.lane);
+          const c = tile.x + this.tileW / 2;
+          return c > z.x && c < z.x + z.w;
+        }
+        dryZone(lane) {
+          return lane === 0 ? { x: this.five.lo + 62, w: 46 } : { x: this.ones.lo + 185, w: 52 };
+        }
+        hitTest(px, py) {
+          for (const track of this.tracks) {
+            if (Math.abs(py - track.cy) > this.tileH * 0.62) continue;
+            for (const t of track.tiles) if (px >= t.x - 2 && px <= t.x + this.tileW + 2) return t;
+          }
+          return null;
+        }
+        onPointerDown(px, py) {
+          const tile = this.hitTest(px, py);
+          if (!tile) return false;
+          this.selected = { row: tile.row, slot: tile.slot };
+          if (this.isBlocked(tile.row, tile.lane)) return false;
+          tile.sliding = false;
+          tile.vx = 0;
+          this.drag = { tile, offset: px - tile.x, pointer: px, lastX: tile.x };
+          return true;
+        }
+        onPointerMove(px) {
+          if (!this.drag) return false;
+          this.drag.pointer = px;
+          return true;
+        }
+        onPointerUp() {
+          if (!this.drag) return false;
+          const { tile } = this.drag;
+          this.drag = null;
+          tile.vx = clamp(tile.vx, -420, 420);
+          tile.sliding = true;
+          tile.slideTime = 0;
+          return true;
+        }
+        /** Keyboard: push the selected tile left (-1) or right (+1). */
+        nudgeSelected(dir) {
+          const tile = this.tracks[this.selected.row].tiles[this.selected.slot];
+          if (this.isBlocked(tile.row, tile.lane)) return false;
+          const toward = tile.lane === 0 ? dir > 0 : dir < 0;
+          this.settle(tile, toward);
+          return true;
+        }
+        /** Move one tile and push whatever is in its way. */
+        place(tile, x) {
+          const { min, max } = this.travel(tile);
+          tile.x = clamp(x, min, max);
+          if (tile.lane === 0) return;
+          for (const o of this.tracks[tile.row].tiles) {
+            if (o.lane !== 1 || o === tile) continue;
+            const limit = tile.x + (o.idx - tile.idx) * this.step;
+            if (o.idx < tile.idx && o.x > limit) o.x = limit;
+            if (o.idx > tile.idx && o.x < limit) o.x = limit;
+          }
+        }
+        /** Decide where a tile (and the tiles it carries) comes to rest. */
+        settle(tile, active) {
+          const track = this.tracks[tile.row];
+          const before = track.tiles[0].active;
+          const changed = [];
+          for (const t of track.tiles) {
+            if (t.lane !== tile.lane) continue;
+            let next = t.active;
+            if (t === tile) next = active;
+            else if (active && t.idx < tile.idx) next = true;
+            else if (!active && t.idx > tile.idx) next = false;
+            if (next !== t.active) changed.push(t);
+            t.active = next;
+            t.sliding = false;
+            t.vx = 0;
+          }
+          if (!changed.length) return;
+          let linked = false;
+          if (this.linkedTracks && tile.lane === 0 && before !== track.tiles[0].active) {
+            linked = this.ripple(tile.row + 1, track.tiles[0].active ? 1 : -1);
+          }
+          if (this.onSettle) this.onSettle(tile, linked);
+        }
+        /** Linked rows: the five tile shifts one "1" tile in the row below. */
+        ripple(row, dir) {
+          if (row >= this.rows || this.locked.has(row)) return false;
+          const ones = this.tracks[row].tiles.slice(1);
+          const count = ones.filter((t) => t.active).length;
+          const next = clamp(count + dir, 0, 4);
+          if (next === count) return false;
+          ones.forEach((t) => {
+            t.active = t.idx < next;
+            t.sliding = false;
+          });
+          return true;
+        }
+        update(dt, { tideForce = 0 } = {}) {
+          this.tideForce = tideForce;
+          if (this.drag) {
+            const { tile, offset, pointer } = this.drag;
+            const want = pointer - offset + tideForce * 0.5;
+            const follow = this.inDryZone(tile) ? Math.min(1, dt * 7) : 1;
+            this.place(tile, tile.x + (want - tile.x) * follow);
+            if (dt > 0) tile.vx = tile.vx * 0.5 + (tile.x - this.drag.lastX) / dt * 0.5;
+            this.drag.lastX = tile.x;
+          }
+          for (const track of this.tracks) {
+            for (const tile of track.tiles) {
+              if (!tile.sliding) continue;
+              const friction = this.inDryZone(tile) ? 2e-5 : 4e-3;
+              tile.vx = (tile.vx + tideForce * 9 * dt) * friction ** dt;
+              const oldX = tile.x;
+              this.place(tile, tile.x + tile.vx * dt);
+              tile.slideTime = (tile.slideTime || 0) + dt;
+              const stopped = tile.slideTime > 0.25 && Math.abs(tile.x - oldX) < 25 * dt || tile.slideTime > 0.7;
+              if (stopped) {
+                tile.slideTime = 0;
+                const { min, max } = this.travel(tile);
+                const mid = (min + max) / 2;
+                this.settle(tile, tile.lane === 0 ? tile.x > mid : tile.x < mid);
+                tile.sliding = false;
+              }
+            }
+          }
+          const ease = Math.min(1, dt * 14);
+          for (const track of this.tracks) {
+            for (const t of track.tiles) {
+              if (this.drag && this.drag.tile.row === t.row && this.drag.tile.lane === t.lane) continue;
+              if (track.tiles.some((o) => o.sliding && o.lane === t.lane)) continue;
+              t.x += (this.restX(t, t.active) - t.x) * ease;
+            }
+          }
+        }
+        render(ctx, { highlight = [], activeRow = null } = {}) {
+          const { x, y, w, h } = this.bounds;
+          ctx.save();
+          ctx.fillStyle = "rgba(43, 33, 24, 0.25)";
+          drawRoundedRect(ctx, x + 4, y + 8, w, h, 18);
+          ctx.fill();
+          ctx.fillStyle = "#e7d7bc";
+          drawRoundedRect(ctx, x, y, w, h, 16);
+          ctx.fill();
+          ctx.strokeStyle = PALETTE.wood;
+          ctx.lineWidth = 10;
+          ctx.stroke();
+          ctx.fillStyle = PALETTE.wood;
+          ctx.fillRect(this.bar.x, y + 4, this.bar.w, h - 8);
+          ctx.fillStyle = PALETTE.gold;
+          ctx.fillRect(this.bar.x + 7, y + 8, 4, h - 16);
+          for (const track of this.tracks) {
+            const sealed = this.locked.has(track.row);
+            if (activeRow === track.row) {
+              ctx.fillStyle = "rgba(224, 179, 84, 0.35)";
+              drawRoundedRect(ctx, x + 10, track.cy - this.tileH / 2 - 7, w - 20, this.tileH + 14, 10);
+              ctx.fill();
+            }
+            ctx.fillStyle = PALETTE.ink;
+            ctx.font = "bold 15px Georgia, serif";
+            ctx.textAlign = "right";
+            ctx.textBaseline = "middle";
+            ctx.fillText(track.label, this.five.lo - 14, track.cy);
+            ctx.fillStyle = "#cbb796";
+            for (const lane of [this.five, this.ones]) {
+              drawRoundedRect(ctx, lane.lo, track.cy - 5, lane.hi - lane.lo, 10, 5);
+              ctx.fill();
+            }
+            if (this.dryingZones) {
+              ctx.fillStyle = "rgba(212, 154, 58, 0.32)";
+              for (const lane of [0, 1]) {
+                const z = this.dryZone(lane);
+                drawRoundedRect(ctx, z.x, track.cy - this.tileH / 2 - 3, z.w, this.tileH + 6, 6);
+                ctx.fill();
+              }
+            }
+            for (const t of track.tiles) {
+              const five = t.value === 5;
+              ctx.fillStyle = t.active ? five ? PALETTE.lapis : PALETTE.terracotta : five ? "#7f93a8" : "#c9a085";
+              drawRoundedRect(ctx, t.x, track.cy - this.tileH / 2, this.tileW, this.tileH, 8);
+              ctx.fill();
+              const marked = highlight.some((m) => m.row === t.row && m.slot === t.slot);
+              const picked = this.selected.row === t.row && this.selected.slot === t.slot;
+              ctx.strokeStyle = marked ? PALETTE.gold : picked ? "#fff8ec" : PALETTE.woodDark;
+              ctx.lineWidth = marked ? 5 : picked ? 3.5 : 2;
+              ctx.stroke();
+              ctx.fillStyle = "#fff8ec";
+              ctx.font = "bold 18px Georgia, serif";
+              ctx.textAlign = "center";
+              ctx.fillText(String(t.value), t.x + this.tileW / 2, track.cy + 1);
+            }
+            if (this.peg && this.peg.row === track.row) {
+              const lane = this.peg.lane === 0 ? this.five : this.ones;
+              ctx.strokeStyle = PALETTE.gold;
+              ctx.lineWidth = 7;
+              ctx.beginPath();
+              ctx.moveTo(lane.lo, track.cy);
+              ctx.lineTo(lane.hi, track.cy);
+              ctx.stroke();
+              ctx.fillStyle = PALETTE.ink;
+              ctx.font = "bold 13px Georgia, serif";
+              ctx.fillText("⚿ PEGGED", (lane.lo + lane.hi) / 2, track.cy);
+            }
+            if (sealed) {
+              ctx.fillStyle = "rgba(61, 37, 22, 0.38)";
+              drawRoundedRect(ctx, this.five.lo - 4, track.cy - this.tileH / 2 - 4, this.ones.hi - this.five.lo + 8, this.tileH + 8, 8);
+              ctx.fill();
+            }
+          }
+          ctx.restore();
+        }
+      };
+
+      // fresco/src/puzzle/CalculationEngine.js
+      var CalculationEngine = class {
+        evaluate(abacus, target) {
+          const columns = abacus.tracks.map((track, idx) => {
+            const currentDigit = track.tiles.reduce(
+              (sum, tile) => tile.active ? sum + tile.value : sum,
+              0
+            );
+            const targetDigit = Math.floor(target / track.power) % 10;
+            let status = "balanced";
+            if (currentDigit > targetDigit) status = "over";
+            else if (currentDigit < targetDigit) status = "under";
+            return {
+              row: idx,
+              label: track.label,
+              cy: track.cy,
+              currentDigit,
+              targetDigit,
+              status
+            };
+          });
+          const currentTotal = abacus.getTotalValue();
+          const isAllBalanced = currentTotal === target && columns.every((c) => c.status === "balanced");
+          return {
+            columns,
+            currentTotal,
+            targetTotal: target,
+            isAllBalanced
+          };
+        }
+        renderColumnBadges(ctx, abacus, evaluation) {
+          const badgeX = abacus.badgeX;
+          const badgeW = 92;
+          const badgeH = 36;
+          ctx.save();
+          for (const col of evaluation.columns) {
+            const by = col.cy - badgeH / 2;
+            let bg = "#dce8cf";
+            let border = PALETTE.olive;
+            let textColor = PALETTE.olive;
+            let symbol = "✓";
+            if (col.status === "over") {
+              bg = "#f5d6ce";
+              border = PALETTE.terracotta;
+              textColor = PALETTE.terracottaDark;
+              symbol = "▲";
+            } else if (col.status === "under") {
+              bg = "#f7e9cb";
+              border = PALETTE.ochre;
+              textColor = "#8a5d14";
+              symbol = "▼";
+            }
+            ctx.fillStyle = bg;
+            drawRoundedRect(ctx, badgeX, by, badgeW, badgeH, 8);
+            ctx.fill();
+            ctx.strokeStyle = border;
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            ctx.fillStyle = textColor;
+            ctx.font = "bold 15px Georgia, serif";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText(`${symbol} ${col.currentDigit} / ${col.targetDigit}`, badgeX + badgeW / 2, col.cy + 1);
+          }
+          ctx.restore();
+        }
+      };
+
+      // fresco/src/states/PlayState.js
+      var fmt = (n) => n.toLocaleString("en-US");
+      var TUTORIAL = [
+        { text: "Aurelio: Drag the blue 5 tile right, until it rests against the bar.", marks: [{ row: 1, slot: 0 }], done: (a) => a.digit(1) === 5 },
+        { text: "Aurelio: Now drag the SECOND terracotta tile left to the bar. It pushes the first along: 5 + 2 = 7.", marks: [{ row: 1, slot: 2 }], done: (a) => a.digit(1) === 7 && a.digit(0) === 0 },
+        { text: "Aurelio: Both rows are balanced ✓. Press SPACE or Confirm to set the plaster.", marks: [], done: () => false }
+      ];
+      var URGENT = {
+        4: ['Leonardo: "Master, the scaffold is cracking!"', 'Aurelio: "Plaster is falling! Finish the ledger, quickly!"'],
+        5: ['Aurelio: "The arches are giving way! Trust your reckoning!"', 'Leonardo: "The ledger is about to lock. One last push!"']
+      };
+      var PlayState = class extends Screen {
+        constructor(game2, dome2) {
+          super(game2);
+          this.dome = dome2;
+          this.engine = new CalculationEngine();
+        }
+        enter({ levelId }) {
+          const level = getLevelById(levelId);
+          this.level = level;
+          this.abacus = new MosaicAbacus(level.columns, void 0, level);
+          this.abacus.onSettle = (tile, linked) => {
+            this.game.audio.playTileSlide();
+            if (linked) this.say("A linked tile shifted in the row below.");
+          };
+          this.puzzleIndex = 0;
+          this.timeLeft = level.duration;
+          this.elapsed = 0;
+          this.mistakes = 0;
+          this.hints = 3;
+          this.hint = null;
+          this.tideDir = 1;
+          this.tideLabel = "Still water";
+          this.tide = 0;
+          this.urgent = 0;
+          this.tutorial = levelId === 1 ? 0 : -1;
+          this.status = "playing";
+          this.message = "";
+          this.messageTime = 0;
+          this.loadPuzzle();
+          this.buildButtons();
+        }
+        exit() {
+          this.abacus.drag = null;
+        }
+        get puzzle() {
+          return this.level.puzzles[this.puzzleIndex];
+        }
+        loadPuzzle() {
+          this.abacus.setValue(this.puzzle.start || 0);
+          this.abacus.locked.clear();
+          this.sealRow = this.puzzle.sequence ? 0 : null;
+          this.updateSeals();
+          this.hint = null;
+          this.say(this.puzzle.sequence ? "Final ledger: balance the glowing node. The seals open from the top down." : this.puzzle.start !== void 0 ? `The board already shows ${fmt(this.puzzle.start)}. Change it to the answer.` : `Make ${this.puzzle.prompt} on the abacus, then confirm.`);
+        }
+        updateSeals() {
+          if (this.sealRow === null) return;
+          const target = this.puzzle.target;
+          const tracks = this.abacus.tracks;
+          while (this.sealRow < tracks.length - 1 && this.abacus.digit(this.sealRow) === Math.floor(target / tracks[this.sealRow].power) % 10) {
+            this.sealRow += 1;
+          }
+          this.abacus.locked = new Set(tracks.map((t) => t.row).filter((r) => r !== this.sealRow));
+        }
+        say(text, seconds = 6) {
+          this.message = text;
+          this.messageTime = seconds;
+        }
+        buildButtons() {
+          const g = this.game;
+          const id = this.level.id;
+          this.buttons = [];
+          const restart = () => g.changeState("play", { levelId: id });
+          const menu = () => g.changeState("menu");
+          if (this.status === "playing") {
+            this.button(230, 590, 250, 46, "Confirm (Space)", () => this.confirm());
+            this.button(500, 590, 190, 46, "Hint (H)", () => this.useHint(), "secondary");
+            this.button(710, 590, 180, 46, "Restart (R)", restart, "ghost");
+            this.button(910, 590, 180, 46, "Pause (Esc)", () => this.setStatus("paused"), "ghost");
+            return;
+          }
+          if (this.status === "paused") this.button(490, 330, 300, 52, "Resume", () => this.setStatus("playing"));
+          if (this.status === "won") {
+            this.button(
+              490,
+              400,
+              300,
+              52,
+              id === LEVELS.length ? "Restore the Dome" : "Continue",
+              () => g.changeState("story", { kind: "post", levelId: id })
+            );
+          }
+          this.button(490, this.status === "won" ? 466 : 400, 300, 52, "Restart Chamber", restart, "secondary");
+          this.button(490, this.status === "won" ? 532 : 470, 300, 52, "Main Menu", menu, "ghost");
+        }
+        setStatus(status) {
+          this.status = status;
+          this.abacus.onPointerUp();
+          this.buildButtons();
+        }
+        evaluate() {
+          return this.engine.evaluate(this.abacus, this.puzzle.target);
+        }
+        confirm() {
+          if (this.status !== "playing") return;
+          if (this.abacus.drag || this.abacus.tracks.some((t) => t.tiles.some((o) => o.sliding))) return;
+          if (!this.evaluate().isAllBalanced) {
+            this.mistakes += 1;
+            this.timeLeft = Math.max(1, this.timeLeft - 5);
+            this.game.audio.playPlasterCrack();
+            this.say("The plaster cracks: the sum is not balanced. 5 seconds lost.");
+            return;
+          }
+          this.game.audio.playChime();
+          this.tutorial = -1;
+          if (this.puzzleIndex + 1 < this.level.puzzles.length) {
+            this.puzzleIndex += 1;
+            this.loadPuzzle();
+            return;
+          }
+          const share = this.timeLeft / this.level.duration;
+          this.stars = this.mistakes === 0 && share >= 0.3 ? 3 : this.mistakes <= 2 && share >= 0.1 ? 2 : 1;
+          this.score = Math.max(0, this.level.puzzles.length * 1e3 + Math.floor(this.timeLeft) * 10 - this.mistakes * 100);
+          this.game.completeLevel(this.level.id, LEVELS.length, this.stars, this.score);
+          this.game.audio.playVictory();
+          this.setStatus("won");
+        }
+        useHint() {
+          if (this.status !== "playing") return;
+          const columns = this.evaluate().columns;
+          const wrong = columns.find((c) => c.status !== "balanced" && !this.abacus.locked.has(c.row));
+          if (!wrong) {
+            this.say("Every column is balanced. Confirm your answer.");
+            return;
+          }
+          if (this.hints <= 0) {
+            this.say("No hints remain in this chamber.");
+            return;
+          }
+          this.hints -= 1;
+          const d = wrong.targetDigit;
+          const ones = d % 5;
+          this.say(`${wrong.label} needs ${d}: ${d >= 5 ? "the 5 tile at the bar" : "the 5 tile away from the bar"} and ${ones} one-tile${ones === 1 ? "" : "s"} at the bar.`, 9);
+          const marks = this.abacus.tracks[wrong.row].tiles.filter((t) => t.active !== (t.lane === 0 ? d >= 5 : t.idx < ones));
+          this.hint = { marks: marks.map((t) => ({ row: t.row, slot: t.slot })), time: 9 };
+        }
+        updateTide() {
+          const { tideStrength = 0, tideInterval = 10, tideWindows } = this.level;
+          if (!tideStrength) return;
+          const phase = Math.floor(this.elapsed / tideInterval);
+          const into = this.elapsed % tideInterval;
+          const dir = phase % 2 === 0 ? 1 : -1;
+          if (dir !== this.tideDir) {
+            this.tideDir = dir;
+            this.game.audio.playWater();
+          }
+          const calm = tideWindows && into < tideInterval * 0.35;
+          this.tide = calm ? 0 : dir * tideStrength;
+          this.tideLabel = calm ? "Slack water: act now!" : dir > 0 ? "Flood →→" : "←← Ebb";
+          this.tideNext = Math.ceil(calm ? tideInterval * 0.35 - into : tideInterval - into);
+        }
+        updatePeg() {
+          if (!this.level.restrictedPeg) return;
+          const step = Math.floor(this.elapsed / 9);
+          const next = this.sealRow !== null || this.elapsed % 9 > 5 ? null : { row: (step * 3 + 1) % this.level.columns, lane: step % 2 };
+          const d = this.abacus.drag?.tile;
+          if (next && d && d.row === next.row && d.lane === next.lane) this.abacus.onPointerUp();
+          this.abacus.peg = next;
+        }
+        update(dt) {
+          if (this.status === "paused") return;
+          this.dome.update(dt);
+          if (this.status !== "playing") return;
+          this.elapsed += dt;
+          this.messageTime -= dt;
+          if (this.hint && (this.hint.time -= dt) <= 0) this.hint = null;
+          this.updateTide();
+          this.updatePeg();
+          this.abacus.update(dt, { tideForce: this.tide });
+          this.updateSeals();
+          if (this.tutorial >= 0) {
+            if (TUTORIAL[this.tutorial].done(this.abacus) && !this.abacus.drag) this.tutorial += 1;
+            return;
+          }
+          const dryness = 1 - this.timeLeft / this.level.duration;
+          this.timeLeft -= dt * (1 + ((this.level.plasterDryRate || 1) - 1) * 0.3 * dryness);
+          const warnings = URGENT[this.level.id];
+          if (warnings && this.urgent < 2 && this.timeLeft < this.level.duration * (this.urgent ? 0.25 : 0.55)) {
+            this.say(warnings[this.urgent], 6);
+            this.urgent += 1;
+            this.game.audio.playPlasterCrack();
+          }
+          if (this.timeLeft <= 0) {
+            this.timeLeft = 0;
+            this.game.audio.playPlasterCrack();
+            this.setStatus("lost");
+          }
+        }
+        handleInput(event) {
+          if (this.handleButtons(event)) return;
+          const a = this.abacus;
+          if (event.type === "keydown") {
+            const key = event.key.toLowerCase();
+            if (key === "r") this.game.changeState("play", { levelId: this.level.id });
+            else if (key === "escape" && (this.status === "playing" || this.status === "paused")) {
+              this.setStatus(this.status === "playing" ? "paused" : "playing");
+            } else if (this.status !== "playing") return;
+            else if (key === " " || key === "enter") this.confirm();
+            else if (key === "h") this.useHint();
+            else if (key === "arrowup") a.selected.row = (a.selected.row + a.rows - 1) % a.rows;
+            else if (key === "arrowdown") a.selected.row = (a.selected.row + 1) % a.rows;
+            else if (key === "a") a.selected.slot = (a.selected.slot + 4) % 5;
+            else if (key === "d") a.selected.slot = (a.selected.slot + 1) % 5;
+            else if (key === "arrowleft") a.nudgeSelected(-1);
+            else if (key === "arrowright") a.nudgeSelected(1);
+            return;
+          }
+          if (this.status !== "playing") return;
+          if (event.type === "pointerdown") a.onPointerDown(event.x, event.y);
+          else if (event.type === "pointermove") a.onPointerMove(event.x);
+          else if (event.type === "pointerup") a.onPointerUp();
+        }
+        renderHud(ctx, evaluation) {
+          const level = this.level;
+          this.panel(ctx, 40, 14, 1200, 100);
+          const left = { align: "left" };
+          this.text(ctx, `Level ${level.id} of ${LEVELS.length}`, 62, 38, { ...left, size: 20, bold: true });
+          this.text(ctx, level.title, 62, 64, { ...left, size: 15, italic: true });
+          this.text(ctx, `Puzzle ${this.puzzleIndex + 1}/${level.puzzles.length}   Hints ${this.hints}`, 62, 92, { ...left, size: 16 });
+          const prompt = this.puzzle.prompt.replace(/^\d+$/, (n) => fmt(Number(n)));
+          this.text(ctx, "TARGET", 500, 34, { size: 13, color: PALETTE.inkMuted });
+          this.text(ctx, prompt, 500, 68, { size: prompt.length > 18 ? 22 : 34, bold: true, color: PALETTE.terracottaDark });
+          this.text(ctx, "CURRENT SUM", 755, 34, { size: 13, color: PALETTE.inkMuted });
+          this.text(ctx, fmt(evaluation.currentTotal), 755, 68, { size: 34, bold: true, color: PALETTE.lapis });
+          const secs = Math.ceil(this.timeLeft);
+          this.text(ctx, `Time ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`, 905, 38, { ...left, size: 24, bold: true, color: secs <= 20 ? PALETTE.terracotta : PALETTE.ink });
+          const dry = 1 - this.timeLeft / level.duration;
+          ctx.fillStyle = "#cbb796";
+          ctx.fillRect(905, 58, 200, 12);
+          ctx.fillStyle = dry > 0.75 ? PALETTE.terracotta : PALETTE.ochre;
+          ctx.fillRect(905, 58, 200 * dry, 12);
+          this.text(ctx, `${Math.floor(dry * 100)}% dry`, 1115, 64, { ...left, size: 14 });
+          this.text(ctx, `Tide: ${this.tideLabel}${level.tideStrength ? `  (${this.tideNext || 0}s)` : ""}`, 905, 93, { ...left, size: 16 });
+        }
+        render(ctx) {
+          const evaluation = this.evaluate();
+          const dry = 1 - this.timeLeft / this.level.duration;
+          this.dome.render(ctx, 1280, 720, { mood: this.level.id === 1 ? "bright" : "workshop", collapsingScaffold: Boolean(this.level.collapsingScaffold) });
+          this.renderHud(ctx, evaluation);
+          const marks = this.tutorial >= 0 ? TUTORIAL[this.tutorial].marks : this.hint?.marks || [];
+          this.abacus.render(ctx, { highlight: marks, activeRow: this.sealRow });
+          this.engine.renderColumnBadges(ctx, this.abacus, evaluation);
+          ctx.save();
+          ctx.strokeStyle = "rgba(61, 37, 22, 0.5)";
+          ctx.lineWidth = 1.5;
+          for (let i = 0; i < Math.floor(dry * 8); i++) {
+            let x = i % 2 ? 1076 : 204;
+            let y = 160 + i * 97 % 380;
+            ctx.beginPath();
+            ctx.moveTo(x, y);
+            for (let s = 0; s < 4; s++) {
+              x += (i % 2 ? -1 : 1) * 12;
+              y += (i + s) % 2 ? 11 : -7;
+              ctx.lineTo(x, y);
+            }
+            ctx.stroke();
+          }
+          ctx.restore();
+          this.renderButtons(ctx);
+          const note = this.tutorial >= 0 ? TUTORIAL[this.tutorial].text : this.messageTime > 0 ? this.message : "Balance every column, then confirm.";
+          ctx.fillStyle = "rgba(255, 248, 236, 0.95)";
+          drawRoundedRect(ctx, 170, 650, 940, 40, 10);
+          ctx.fill();
+          this.text(ctx, note, 640, 671, { size: note.length > 95 ? 15 : 17 });
+          if (this.status !== "playing") this.renderOverlay(ctx);
+        }
+        renderOverlay(ctx) {
+          ctx.fillStyle = "rgba(43, 33, 24, 0.6)";
+          ctx.fillRect(0, 0, 1280, 720);
+          this.panel(ctx, 390, 150, 500, 460);
+          const title = { paused: "Paused", won: "Chamber Restored!", lost: "The Plaster Has Set" }[this.status];
+          this.text(ctx, title, 640, 215, { size: 36, bold: true, color: PALETTE.terracottaDark });
+          if (this.status === "won") {
+            this.text(ctx, "★".repeat(this.stars) + "☆".repeat(3 - this.stars), 640, 280, { size: 52, color: "#b8801a" });
+            this.text(ctx, `Score ${fmt(this.score)}   Mistakes ${this.mistakes}`, 640, 345, { size: 20 });
+          } else if (this.status === "lost") {
+            this.text(ctx, "The ledger locked before the sums balanced.", 640, 300, { size: 18 });
+          }
+          this.renderButtons(ctx);
+        }
+      };
+
+      // fresco/src/states/EndingState.js
+      var EndingState = class extends Screen {
+        constructor(game2, dome2) {
+          super(game2);
+          this.dome = dome2;
+        }
+        enter() {
+          this.buttons = [];
+          this.button(420, 615, 210, 50, "Main Menu", () => this.game.changeState("menu"));
+          this.button(650, 615, 210, 50, "Play Again", () => this.game.changeState("menu", { page: "levels" }), "secondary");
+          this.game.audio.playVictory();
+        }
+        update(dt) {
+          this.dome.update(dt);
+        }
+        handleInput(event) {
+          this.handleButtons(event);
+        }
+        render(ctx) {
+          const p = this.game.progress;
+          this.dome.render(ctx, 1280, 720);
+          this.panel(ctx, 260, 120, 760, 460);
+          this.text(ctx, "The Dome Is Restored", 640, 175, { size: 42, bold: true, color: PALETTE.terracottaDark });
+          let total = 0;
+          LEVELS.forEach((lvl, i) => {
+            const y = 245 + i * 55;
+            const s = p.stars[lvl.id] || 0;
+            total += p.scores[lvl.id] || 0;
+            this.text(ctx, `${lvl.id}. ${lvl.title}`, 300, y, { align: "left", size: 22 });
+            this.text(ctx, "★".repeat(s) + "☆".repeat(3 - s), 800, y, { size: 28, color: "#9a6b12" });
+            this.text(ctx, String(p.scores[lvl.id] || 0), 970, y, { align: "right", size: 20 });
+          });
+          this.text(ctx, `Total score ${total.toLocaleString("en-US")}`, 640, 540, { size: 24, bold: true });
+          this.renderButtons(ctx);
+        }
+      };
+
+      // fresco/src/main.js
+      var game = new Game(document.getElementById("game-canvas"));
+      var dome = new RenaissanceDome();
+      game.registerState("menu", new MenuState(game, dome));
+      game.registerState("story", new StoryState(game, dome));
+      game.registerState("chamber", new ChamberState(game, dome));
+      game.registerState("play", new PlayState(game, dome));
+      game.registerState("ending", new EndingState(game, dome));
+      game.changeState("menu");
+      game.start();
+      window.__fresco = game;
+    })();
+
   </script>
-  <script type="module" src="src/main.js"></script>
 </body>
+
 </html>
