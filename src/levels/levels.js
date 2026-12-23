@@ -34,10 +34,11 @@ export const LEVELS = [
   {
     id: 3,
     title: 'Addition on the Plaster',
-    subtitle: 'Linked Tracks & Sums',
-    columns: 3,
-    duration: 120,
-    tideStrength: 24,
+    subtitle: '4 Columns & Strong Tides',
+    columns: 4,
+    duration: 100,
+    tideStrength: 34,
+    tideInterval: 8,
     plasterDryRate: 1.25,
     linkedTracks: true,
     puzzles: [

@@ -153,7 +153,8 @@ export class PlayState {
         return;
       }
     }
-    const tideRising = Math.floor(this.elapsed / 12) % 2 === 0;
+    const tideInterval = this.level.tideInterval || 12;
+    const tideRising = Math.floor(this.elapsed / tideInterval) % 2 === 0;
     const tideStrength = this.level.tideStrength || 0;
     const tideForce = tideStrength * (tideRising ? 1 : -1);
     this.abacus.update(dt, { tideForce });
@@ -314,7 +315,7 @@ export class PlayState {
       actualSum: this.abacus.getTotalValue(),
       remainingTime: this.remainingTime,
       dryingPercent: (1 - this.remainingTime / this.levelDuration) * 100,
-      tideRising: Math.floor(this.elapsed / 12) % 2 === 0,
+      tideRising: Math.floor(this.elapsed / (this.level.tideInterval || 12)) % 2 === 0,
       hintsLeft: this.hintsLeft,
       isSolved: this.isSolved,
     });
