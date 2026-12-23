@@ -235,11 +235,19 @@ export class PlayState {
           lines: postLines,
           title: `Level ${this.level.id} Complete`,
           onComplete: () => {
-            this.game.changeState('victory', { levelId: this.level.id, stars });
+            if (this.level.id === LEVELS.length) {
+              this.game.changeState('finalSummary');
+            } else {
+              this.game.changeState('victory', { levelId: this.level.id, stars });
+            }
           },
         });
       } else {
-        this.game.changeState('victory', { levelId: this.level.id, stars });
+        if (this.level.id === LEVELS.length) {
+          this.game.changeState('finalSummary');
+        } else {
+          this.game.changeState('victory', { levelId: this.level.id, stars });
+        }
       }
     }
   }
