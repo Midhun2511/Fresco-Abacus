@@ -54,22 +54,26 @@ export const LEVEL_DIALOGUES = {
   3: {
     pre: [
       {
-        speaker: 'aurelio',
-        text: 'Now, combine two quantities in your mind and set the sum upon the plaster. Addition is the art of gathering.',
+        speaker: 'leonardo',
+        text: 'Master Aurelio! Behind the scaffolding, I found an ancient architectural blueprint rolled in oilcloth!',
       },
       {
-        speaker: 'leonardo',
-        text: 'I will picture the beads joining together before I even touch the brass rods.',
+        speaker: 'aurelio',
+        text: 'Ah… the original dome measurements! Those proportions were thought lost when the lower chamber flooded.',
+      },
+      {
+        speaker: 'aurelio',
+        text: 'Solve this flooded chamber’s four-column abacus against the rising currents, Leonardo, and the way to Level 4 shall open.',
       },
     ],
     post: [
       {
         speaker: 'aurelio',
-        text: 'Splendid! You carried the tens without hesitation.',
+        text: 'Splendid! You balanced the original dome measurements even as the flooded chamber surged.',
       },
       {
         speaker: 'leonardo',
-        text: 'When the numbers align, the whole frame seems to sing.',
+        text: 'The blueprint’s proportions are clear now—onward to the fourth chamber!',
       },
     ],
   },
