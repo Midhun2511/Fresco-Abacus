@@ -32,6 +32,7 @@ export class MosaicAbacus {
     const trackLeft = x + padX;
     const trackRight = x + w - 36;
     const rowSpacing = (h - 32) / rows;
+    this.tileH = Math.min(44, Math.floor(rowSpacing * 0.74));
 
     this.tracks = Array.from({ length: rows }, (_, r) => {
       const power = Math.pow(10, rows - 1 - r);

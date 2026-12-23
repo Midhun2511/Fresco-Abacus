@@ -28,7 +28,7 @@ export class RenaissanceDome {
     }
   }
 
-  render(ctx, w, h, { mood = 'bright' } = {}) {
+  render(ctx, w, h, { mood = 'bright', collapsingScaffold = false } = {}) {
     ctx.save();
 
     // 1. Vaulted Dome & Architectural Background
@@ -50,7 +50,7 @@ export class RenaissanceDome {
     this.drawMosaicFrieze(ctx, w, h);
     this.drawStoneColumns(ctx, w, h);
     this.drawCalculationBoards(ctx, w, h);
-    this.drawWoodenScaffolding(ctx, w, h);
+    this.drawWoodenScaffolding(ctx, w, h, collapsingScaffold);
     this.drawWaterChannel(ctx, w, h);
     this.drawMotes(ctx);
 
@@ -234,12 +234,19 @@ export class RenaissanceDome {
     ctx.restore();
   }
 
-  drawWoodenScaffolding(ctx, w, h) {
+  drawWoodenScaffolding(ctx, w, h, collapsing = false) {
     ctx.save();
     const sx = w - 215;
     const sy = 285;
     const sw = 110;
     const sh = 350;
+
+    if (collapsing) {
+      const sway = Math.sin(this.elapsed * 5.5) * 0.025;
+      ctx.translate(sx + sw / 2, sy + sh);
+      ctx.rotate(sway);
+      ctx.translate(-(sx + sw / 2), -(sy + sh));
+    }
 
     ctx.strokeStyle = PALETTE.wood;
     ctx.lineWidth = 6;

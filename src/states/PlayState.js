@@ -306,7 +306,10 @@ export class PlayState {
 
   render(ctx) {
     const { virtualWidth: w, virtualHeight: h } = this.game;
-    this.dome.render(ctx, w, h, { mood: 'bright' });
+    this.dome.render(ctx, w, h, {
+      mood: 'bright',
+      collapsingScaffold: Boolean(this.level.collapsingScaffold),
+    });
 
     this.hud.render(ctx, w, h, {
       levelId: this.level.id,
